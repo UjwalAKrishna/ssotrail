@@ -14,10 +14,13 @@ import {
   toRedirect,
 } from "./saml.ts";
 
-/** A fake SAML service provider and OIDC client, a SAML identity provider and an OIDC provider. */
-export const APP = "http://127.0.0.1:18500";
-export const IDP = "http://127.0.0.1:18501";
-export const OP = "http://127.0.0.1:18502";
+/**
+ * A fake SAML service provider and OIDC client, a SAML identity provider and an OIDC provider.
+ * Browsers resolve every name under .localhost to this computer.
+ */
+export const APP = "http://app.localhost:18500";
+export const IDP = "http://idp.localhost:18501";
+export const OP = "http://login.localhost:18502";
 
 const PASSWORD_FORM = `<label>User <input name="username" value="ada.lovelace@corp.test"></label>
   <label>Password <input name="password" type="password" value="hunter2-typed-password"></label>

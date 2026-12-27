@@ -13,6 +13,8 @@ import {
 export interface Popup {
   text: (selector: string) => Promise<string>;
   click: (selector: string) => Promise<void>;
+  /** Resolves when the popup has closed itself. */
+  closed: () => Promise<void>;
 }
 
 export interface Extension {
@@ -86,6 +88,13 @@ async function attachPopup(
         await delay(100);
       }
       throw new Error(`${selector} is not visible in the popup`);
+    },
+    closed: async () => {
+      for (let i = 0; i < 50; i++) {
+        if (!(await find())) return;
+        await delay(100);
+      }
+      throw new Error("The popup did not close");
     },
   };
   return popup;
