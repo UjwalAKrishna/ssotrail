@@ -28,6 +28,8 @@ export interface Step {
   idToken?: Jwt;
   /** Why a message could not be read. */
   error?: string;
+  /** A later page of the provider whose address still carries the login request. */
+  repeated?: boolean;
   /** The browser never sent this request; it is the target of a redirect to an app scheme. */
   handedOver?: boolean;
 }
@@ -103,6 +105,7 @@ function title(step: Step): string {
     case "oidc-discovery":
       return "Provider configuration";
     case "page":
+      if (step.repeated) return "Page of the provider";
       return step.event.type === "frame" ? "Embedded page" : "Page";
   }
 }
@@ -151,15 +154,36 @@ async function decodeStep(
   return step;
 }
 
+/** What makes a login request unique, or undefined when it has nothing unique. */
+function requestKey(step: Step): string | undefined {
+  if (step.kind === "saml-request") return step.saml?.id;
+  if (step.kind !== "oidc-authorize") return undefined;
+  const unique =
+    param(step, "state") ??
+    param(step, "nonce") ??
+    param(step, "code_challenge");
+  return unique && `${param(step, "client_id")} ${unique}`;
+}
+
 /** Turns recorded events into the steps of the login, in order. */
 export async function decodeTrace(
   trace: Pick<Trace, "events">,
 ): Promise<Step[]> {
   const steps: Step[] = [];
   const redirectUris: string[] = [];
+  const seen = new Set<string>();
   for (const event of trace.events) {
     const step = await decodeStep(event, redirectUris);
     steps.push(step);
+    // Many providers keep the request in the address of their password and consent pages.
+    const key = requestKey(step);
+    if (key !== undefined && seen.has(key)) {
+      step.kind = "page";
+      step.repeated = true;
+      step.title = title(step);
+    } else if (key !== undefined) {
+      seen.add(key);
+    }
     const redirectUri =
       step.kind === "oidc-authorize" ? param(step, "redirect_uri") : undefined;
     if (redirectUri) redirectUris.push(redirectUri);

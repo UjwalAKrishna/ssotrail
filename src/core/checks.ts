@@ -114,7 +114,9 @@ function receiverClock(step: Step): {
 }
 
 function checkSaml(steps: Step[], report: Report, options: CheckOptions): void {
-  const requests = steps.filter((s) => s.saml?.type === "AuthnRequest");
+  const requests = steps.filter(
+    (s) => s.kind === "saml-request" && s.saml !== undefined,
+  );
   const responses = steps.filter((s) => s.saml?.type === "Response");
 
   for (const request of requests) {

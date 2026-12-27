@@ -273,3 +273,18 @@ test("an ordinary code parameter is not taken for a callback", async () => {
   );
   assert.ok(findings.has("no-sso"));
 });
+
+test("provider pages that keep the request in their address are not new logins", async () => {
+  const { events } = oidcLogin();
+  const [request, ...rest] = events;
+  assert.ok(request);
+  const password = {
+    ...request,
+    seq: 9,
+    method: "POST",
+    url: request.url.replace("authorize", "login"),
+  };
+  const findings = await check(trace([request, password, ...rest]));
+  assert.equal(findings.has("oidc-no-callback"), false);
+  assert.equal(findings.get("oidc-state")?.severity, "ok");
+});

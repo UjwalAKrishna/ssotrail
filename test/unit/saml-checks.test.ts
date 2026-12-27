@@ -209,3 +209,12 @@ test("does not guess about time when the file has none", async () => {
 test("says so when a trace has no SSO messages", async () => {
   assert.ok((await check(trace([]))).has("no-sso"));
 });
+
+test("a login request that stays in the provider's address is counted once", async () => {
+  const { events } = samlLogin();
+  const [request, response] = events;
+  assert.ok(request && response);
+  const again = { ...request, method: "POST", seq: 9 };
+  const findings = await check(trace([request, response, again]));
+  assert.equal(findings.has("saml-no-response"), false);
+});
