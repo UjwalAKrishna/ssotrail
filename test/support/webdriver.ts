@@ -21,6 +21,8 @@ export class Firefox {
     const args = [
       ...["--port", String(PORT), "--marionette-port", String(PORT + 1)],
       ...["--websocket-port", String(PORT + 2)],
+      // Extension pages can only be opened with browser privileges.
+      "--allow-system-access",
     ];
     const driver = spawn(command, args, {
       stdio: ["ignore", "ignore", "inherit"],
@@ -30,7 +32,12 @@ export class Firefox {
     );
     try {
       await Promise.race([failed, waitUntilReady()]);
-      const options = { args: ["-headless"], prefs };
+      const binary = process.env.FIREFOX_BINARY;
+      const options = {
+        args: ["-headless"],
+        prefs,
+        ...(binary ? { binary } : {}),
+      };
       const created = (await call("POST", "/session", {
         capabilities: { alwaysMatch: { "moz:firefoxOptions": options } },
       })) as { sessionId: string };
@@ -54,6 +61,18 @@ export class Firefox {
 
   async goto(url: string): Promise<void> {
     await this.#send("POST", "/url", { url });
+  }
+
+  /** Loads an extension page in the current tab. */
+  async openExtensionPage(url: string): Promise<void> {
+    await this.#send("POST", "/moz/context", { context: "chrome" });
+    await this.#send("POST", "/execute/sync", {
+      script: `gBrowser.selectedBrowser.loadURI(Services.io.newURI(arguments[0]), {
+        triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
+      });`,
+      args: [url],
+    });
+    await this.#send("POST", "/moz/context", { context: "content" });
   }
 
   async url(): Promise<string> {

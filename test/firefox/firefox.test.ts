@@ -40,7 +40,7 @@ test("records a failed SAML login in Firefox", async () => {
 
     // WebDriver cannot open the toolbar popup, so the popup page is loaded in a tab. It then
     // records that tab, and the login runs in it.
-    await browser.goto(`moz-extension://${UUID}/popup.html`);
+    await browser.openExtensionPage(`moz-extension://${UUID}/popup.html`);
     await waitFor(
       "popup",
       () => browser.text("#state"),
@@ -55,7 +55,7 @@ test("records a failed SAML login in Firefox", async () => {
     await waitFor("page", () => browser.text("h1"), /Invalid SAML response/);
 
     await browser.newTab();
-    await browser.goto(`moz-extension://${UUID}/viewer.html`);
+    await browser.openExtensionPage(`moz-extension://${UUID}/viewer.html`);
     const text = await waitFor(
       "viewer",
       () => browser.text("main"),
