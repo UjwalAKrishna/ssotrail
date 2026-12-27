@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80">
+  <title>ssotrail</title>
+  <rect width="80" height="80" rx="17" fill="#171a23"/>
+  <path d="M16 56h14c8 0 8-32 16-32h8" fill="none" stroke="#8d97ad" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="16" cy="56" r="7" fill="#eceff6"/>
+  <circle cx="38" cy="40" r="7" fill="#eceff6"/>
+  <circle cx="61" cy="24" r="11" fill="#ffb454"/>
+</svg>
