@@ -1,4 +1,5 @@
-// Builds dist/chrome, dist/firefox and dist/ssotrail-viewer.html. With --zip, also writes release/.
+// Builds dist/chrome, dist/firefox and dist/ssotrail-viewer.html. With --zip, also writes
+// release/. With --site, also updates the copy of the viewer in website/viewer/.
 import { createHash } from "node:crypto";
 import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -142,6 +143,23 @@ const viewer = standalone(
   pages["viewer.css"],
 );
 await writeFile(at("dist/ssotrail-viewer.html"), viewer);
+
+if (process.argv.includes("--site")) {
+  // Files on the site are cached for 30 days, so their address changes with their content.
+  const tag = (name) =>
+    createHash("sha256").update(pages[name]).digest("hex").slice(0, 8);
+  const html = pages["viewer.html"]
+    .replace("viewer.css", () => `viewer.css?v=${tag("viewer.css")}`)
+    .replace("viewer.js", () => `viewer.js?v=${tag("viewer.js")}`)
+    .replace(
+      "<title>",
+      '<link rel="icon" href="../favicon.svg?v=1" type="image/svg+xml">\n    <title>',
+    );
+  await mkdir(at("website/viewer"), { recursive: true });
+  await writeFile(at("website/viewer/index.html"), html);
+  await writeFile(at("website/viewer/viewer.css"), pages["viewer.css"]);
+  await writeFile(at("website/viewer/viewer.js"), pages["viewer.js"]);
+}
 
 if (process.argv.includes("--zip")) {
   await rm(at("release"), { recursive: true, force: true });

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" href="../favicon.svg?v=1" type="image/svg+xml">
+    <title>ssotrail viewer</title>
+    <link rel="stylesheet" href="viewer.css?v=19d58c82">
+    <script src="viewer.js?v=c8d6565b" defer></script>
+  </head>
+  <body>
+    <header class="bar">
+      <h1>ssotrail</h1>
+      <p id="name"></p>
+      <div class="tools">
+        <label class="check" id="secrets-label"><input type="checkbox" id="secrets"> Show secrets</label>
+        <button type="button" id="open">Open trace</button>
+        <button type="button" id="compare">Compare with a good trace</button>
+        <button type="button" id="export" class="primary">Export</button>
+      </div>
+    </header>
+    <p id="message" role="alert" hidden></p>
+    <main id="main"></main>
+    <input type="file" id="file" accept=".json,application/json" hidden>
+    <dialog id="export-dialog" aria-labelledby="export-title">
+      <h2 id="export-title">Export this trace</h2>
+      <p>Tokens, codes, signatures, names, attribute values and unknown parameters are replaced by tags such as <code>MASKED-3f9a01c2</code>.</p>
+      <p><strong>Still readable:</strong> host names, paths, entity IDs, client IDs, certificates, attribute names and times. Read the file before you share it.</p>
+      <label class="check" id="unmasked-label"><input type="checkbox" id="unmasked"> Include secrets. Anyone with the file may be able to sign in as you until the tokens expire.</label>
+      <div class="dialog-buttons">
+        <button type="button" id="export-cancel">Cancel</button>
+        <button type="button" id="export-go" class="primary">Save masked file</button>
+      </div>
+    </dialog>
+  </body>
+</html>

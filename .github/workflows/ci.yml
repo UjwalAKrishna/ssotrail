@@ -100,3 +100,7 @@ jobs:
           cp release/SHA256SUMS "$RUNNER_TEMP/first"
           npm run build -- --zip
           diff "$RUNNER_TEMP/first" release/SHA256SUMS
+      - name: Check that the viewer on the website is current
+        run: |
+          npm run site
+          git diff --exit-code website/viewer
