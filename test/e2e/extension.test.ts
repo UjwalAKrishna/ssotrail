@@ -59,8 +59,10 @@ async function waitForPopup(
 
 async function stop(): Promise<Page> {
   const opened = extension.context.waitForEvent("page");
-  await (await extension.openPopup(page)).click("#stop");
+  const popup = await extension.openPopup(page);
+  await popup.click("#stop");
   const viewer = await opened;
+  await popup.closed();
   await viewer.waitForSelector(".timeline, .start");
   return viewer;
 }
@@ -353,4 +355,18 @@ test("text in a trace file never becomes markup", async () => {
   await writeFile(broken, "not json");
   await page.setInputFiles("#file", broken);
   await page.waitForSelector("text=This file is not JSON.");
+});
+
+test("the offline viewer opens its samples", async () => {
+  await page.goto(OFFLINE_VIEWER);
+  await page.click("#sample");
+  assert.ok(
+    (await titles(page)).includes("The assertion is for a different app"),
+  );
+  await page.reload();
+  await page.click("#sample-compare");
+  const different = await page
+    .locator(".compare .different th")
+    .allTextContents();
+  assert.deepEqual(different, ["HTTP status", "Audience"]);
 });

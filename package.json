@@ -11,6 +11,7 @@
     "lint": "biome check .",
     "typecheck": "tsc --noEmit",
     "build": "node scripts/build.mjs",
+    "samples": "npm run build && node scripts/samples.ts",
     "test": "node --test \"test/unit/**/*.test.ts\"",
     "test:e2e": "npm run build && node --test --test-concurrency=1 \"test/e2e/**/*.test.ts\"",
     "test:firefox": "npm run build -- --zip && node --test \"test/firefox/**/*.test.ts\""

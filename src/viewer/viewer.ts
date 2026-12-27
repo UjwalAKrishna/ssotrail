@@ -3,11 +3,17 @@ import { stepFacts } from "../core/facts.ts";
 import { openTrace } from "../core/open.ts";
 import type { Step } from "../core/steps.ts";
 import { stamp } from "../core/time.ts";
-import type { Finding, Severity, Trace } from "../core/trace.ts";
+import {
+  type Finding,
+  parseTrace,
+  type Severity,
+  type Trace,
+} from "../core/trace.ts";
 import { type Certificate, parseCertificates } from "../core/x509.ts";
 import { formatXml } from "../core/xml.ts";
 import { TRACE_KEY } from "../extension/messages.ts";
 import { h, maskedText } from "./dom.ts";
+import { SAMPLE_BAD, SAMPLE_GOOD } from "./samples.ts";
 import { createSession, type Session } from "./session.ts";
 
 const $ = <T extends HTMLElement>(id: string) =>
@@ -80,6 +86,15 @@ async function openFile(file: File, target: "current" | "good"): Promise<void> {
   }
 }
 
+/** Loads the samples that were recorded with the extension against a fake identity provider. */
+async function openSample(compare: boolean): Promise<void> {
+  live = false;
+  await show(parseTrace(SAMPLE_BAD));
+  if (!compare) return;
+  good = await createSession(parseTrace(SAMPLE_GOOD));
+  render();
+}
+
 function pick(target: "current" | "good"): void {
   pickFor = target;
   const input = $<HTMLInputElement>("file");
@@ -133,6 +148,24 @@ function startView(): HTMLElement {
         "button",
         { type: "button", class: "primary", onclick: () => pick("current") },
         "Open a trace file",
+      ),
+      h(
+        "button",
+        {
+          type: "button",
+          id: "sample",
+          onclick: () => run(() => openSample(false)),
+        },
+        "Try a sample: failed SAML login",
+      ),
+      h(
+        "button",
+        {
+          type: "button",
+          id: "sample-compare",
+          onclick: () => run(() => openSample(true)),
+        },
+        "Compare two samples",
       ),
     ),
   );
