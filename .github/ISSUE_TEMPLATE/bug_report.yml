@@ -1,0 +1,36 @@
+name: Bug report
+description: Report a problem with ssotrail
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. For security issues, see SECURITY.md instead of opening an issue.
+        If you attach a trace, attach the masked export and read it through first. Host names, entity IDs and client IDs stay visible in it.
+  - type: input
+    id: version
+    attributes:
+      label: ssotrail version
+      description: Shown on the browser's extensions page
+      placeholder: 1.0.0
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and version
+      placeholder: Chrome 143
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: trace
+    attributes:
+      label: Masked trace or identity provider
+      description: The masked export, or the identity provider and protocol involved. Never paste an unmasked trace.
