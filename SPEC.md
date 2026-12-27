@@ -2,8 +2,8 @@
 
 ## 1. Problem
 A single sign-on login fails with "invalid response" or just loops. The evidence is spread over a chain of redirects,
-is base64 or deflate encoded, and lives in two specifications. SAML tools do not show the OIDC half, OIDC tools do not
-show the SAML half, and sending a raw capture to a vendor leaks live tokens.
+is base64 or deflate encoded, and lives in two specifications. Many tracers cover only one of them, and sending a raw
+capture to a vendor can leak live tokens.
 
 One problem: **record one login, show SAML and OIDC steps on one timeline, say in plain words what is wrong, and make the
 trace safe to share.**
