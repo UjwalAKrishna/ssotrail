@@ -690,7 +690,7 @@ const ERROR_HELP: Record<string, string> = {
 };
 
 function isLoopback(url: string): boolean {
-  return /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:\/|$)/i.test(
+  return /^http:\/\/(?:(?:[\w-]+\.)*localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:\/|$)/i.test(
     url,
   );
 }
