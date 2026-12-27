@@ -86,7 +86,8 @@ test("unknown fields and redirects are masked too", async () => {
       event(4, {
         url: "https://login.op.test/3f2504e0-4f89-11d3-9a0c-0305e82c3301/v2/",
       }),
-      event(5, { url: "data:secretsecrethush123" }),
+      event(5, { url: "data:hush" }),
+      event(6, { url: "com.app.test:/oauth2redirect?code=hush" }),
     ]),
   );
   assertNoSecrets(json);

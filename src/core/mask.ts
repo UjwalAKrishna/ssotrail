@@ -193,10 +193,8 @@ export class Masker {
         ? this.value(segment)
         : this.text(segment),
     );
-    const opaque =
-      !scheme.endsWith("//") &&
-      scheme.toLowerCase() !== "urn:" &&
-      looksSecret(host);
+    // `data:...` and the like have no host. Only URNs, which are names, stay readable.
+    const opaque = scheme.endsWith(":") && scheme.toLowerCase() !== "urn:";
     let out = `${scheme}${opaque ? this.value(host) : this.text(host)}${segments.join("/")}`;
     if (query !== "") out += `?${this.#query(parseQuery(query), depth)}`;
     if (fragment !== "") {
