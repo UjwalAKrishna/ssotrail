@@ -1,0 +1,131 @@
+{
+  "endedAt": 1798391742847,
+  "events": [
+    {
+      "seq": 1,
+      "t": 1798391741931,
+      "method": "GET",
+      "url": "http://app.localhost:18500/oidc/login?mode=MASKED-0ce52a12",
+      "type": "page",
+      "params": [],
+      "otherFields": [],
+      "status": 200,
+      "serverDate": 1798391741000,
+      "respondedAt": 1798391741938
+    },
+    {
+      "seq": 2,
+      "t": 1798391742022,
+      "method": "GET",
+      "url": "http://login.localhost:18502/authorize?client_id=web-app&response_type=code&scope=openid%20profile&redirect_uri=http%3A%2F%2Fapp.localhost%3A18500%2Fcallback&state=MASKED-a7b50145&nonce=MASKED-8ad7ffda&code_challenge=MASKED-c9ba4260&code_challenge_method=S256",
+      "type": "page",
+      "params": [],
+      "otherFields": [],
+      "status": 200,
+      "serverDate": 1798391742000,
+      "respondedAt": 1798391742037
+    },
+    {
+      "seq": 3,
+      "t": 1798391742230,
+      "method": "POST",
+      "url": "http://login.localhost:18502/login?client_id=web-app&response_type=code&scope=openid%20profile&redirect_uri=http%3A%2F%2Fapp.localhost%3A18500%2Fcallback&state=MASKED-a7b50145&nonce=MASKED-8ad7ffda&code_challenge=MASKED-c9ba4260&code_challenge_method=S256",
+      "type": "page",
+      "params": [],
+      "otherFields": ["password", "username"],
+      "status": 302,
+      "serverDate": 1798391742000,
+      "respondedAt": 1798391742237,
+      "redirect": "http://app.localhost:18500/callback?code=MASKED-24e38f90&state=MASKED-a7b50145"
+    },
+    {
+      "seq": 4,
+      "t": 1798391742238,
+      "method": "GET",
+      "url": "http://app.localhost:18500/callback?code=MASKED-24e38f90&state=MASKED-a7b50145",
+      "type": "page",
+      "params": [],
+      "otherFields": [],
+      "status": 200,
+      "serverDate": 1798391742000,
+      "respondedAt": 1798391742242
+    },
+    {
+      "seq": 5,
+      "t": 1798391742280,
+      "method": "POST",
+      "url": "http://login.localhost:18502/token",
+      "type": "fetch",
+      "params": [
+        {
+          "name": "client_id",
+          "value": "web-app"
+        },
+        {
+          "name": "code",
+          "value": "MASKED-24e38f90"
+        },
+        {
+          "name": "code_verifier",
+          "value": "MASKED-65789a8b"
+        },
+        {
+          "name": "grant_type",
+          "value": "authorization_code"
+        },
+        {
+          "name": "redirect_uri",
+          "value": "http://app.localhost:18500/callback"
+        }
+      ],
+      "otherFields": [],
+      "status": 400,
+      "serverDate": 1798391742000,
+      "respondedAt": 1798391742286
+    }
+  ],
+  "format": "ssotrail-trace",
+  "id": "8aab47f8-0912-416c-a21f-6e6e16131ae5",
+  "masked": true,
+  "name": "Login at app.localhost:18500",
+  "startedAt": 1798391741416,
+  "truncated": false,
+  "version": 1,
+  "findings": [
+    {
+      "id": "oidc-pkce",
+      "severity": "problem",
+      "title": "The PKCE verifier does not fit the challenge",
+      "detail": "code_verifier does not produce the code_challenge that was sent. Two logins may have overwritten each other's stored verifier, or it was hashed or encoded wrongly.",
+      "events": [2, 5]
+    },
+    {
+      "id": "oidc-token-failed",
+      "severity": "problem",
+      "title": "The token request failed with HTTP 400",
+      "detail": "The usual reasons are a code that was already used or has expired, a wrong verifier, or a different redirect_uri.",
+      "events": [5]
+    },
+    {
+      "id": "oidc-nonce",
+      "severity": "info",
+      "title": "Nonce was sent; the answer is not visible",
+      "detail": "The ID token does not pass through the browser in this flow, so the app has to compare the nonce.",
+      "events": [2]
+    },
+    {
+      "id": "oidc-redirect-uri",
+      "severity": "ok",
+      "title": "The user came back to the requested address",
+      "detail": "redirect_uri is http://app.localhost:18500/callback.",
+      "events": [2, 4]
+    },
+    {
+      "id": "oidc-state",
+      "severity": "ok",
+      "title": "State matches",
+      "detail": "The callback returned the state that was sent.",
+      "events": [2, 4]
+    }
+  ]
+}

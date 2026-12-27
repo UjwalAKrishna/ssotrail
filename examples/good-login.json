@@ -1,0 +1,159 @@
+{
+  "endedAt": 1798391736673,
+  "events": [
+    {
+      "seq": 1,
+      "t": 1798391735853,
+      "method": "GET",
+      "url": "http://app.localhost:18500/saml/login?case=MASKED-13183c1a",
+      "type": "page",
+      "params": [],
+      "otherFields": [],
+      "status": 302,
+      "serverDate": 1798391735000,
+      "respondedAt": 1798391735857,
+      "redirect": "http://idp.localhost:18501/sso?SAMLRequest=MASKED-a041d97b&RelayState=MASKED-053c3e65"
+    },
+    {
+      "seq": 2,
+      "t": 1798391735859,
+      "method": "GET",
+      "url": "http://idp.localhost:18501/sso?SAMLRequest=MASKED-a041d97b&RelayState=MASKED-053c3e65",
+      "type": "page",
+      "params": [],
+      "otherFields": [],
+      "status": 200,
+      "serverDate": 1798391735000,
+      "respondedAt": 1798391735881,
+      "decoded": {
+        "SAMLRequest": "<samlp:AuthnRequest xmlns:samlp=\"urn:oasis:names:tc:SAML:2.0:protocol\" xmlns:saml=\"urn:oasis:names:tc:SAML:2.0:assertion\" ID=\"_req1798391735854\" Version=\"2.0\" IssueInstant=\"2026-12-27T17:15:35.854Z\" Destination=\"http://idp.localhost:18501/sso\" ProtocolBinding=\"urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST\" AssertionConsumerServiceURL=\"http://app.localhost:18500/saml/acs\">\n  <saml:Issuer>http://app.localhost:18500/metadata</saml:Issuer>\n  <samlp:NameIDPolicy Format=\"urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress\" AllowCreate=\"true\"/>\n</samlp:AuthnRequest>"
+      }
+    },
+    {
+      "seq": 3,
+      "t": 1798391736033,
+      "method": "POST",
+      "url": "http://idp.localhost:18501/login",
+      "type": "page",
+      "params": [
+        {
+          "name": "RelayState",
+          "value": "MASKED-053c3e65"
+        }
+      ],
+      "otherFields": ["asked", "password", "username"],
+      "status": 200,
+      "serverDate": 1798391736000,
+      "respondedAt": 1798391736041
+    },
+    {
+      "seq": 4,
+      "t": 1798391736103,
+      "method": "POST",
+      "url": "http://app.localhost:18500/saml/acs",
+      "type": "page",
+      "params": [
+        {
+          "name": "RelayState",
+          "value": "MASKED-053c3e65"
+        },
+        {
+          "name": "SAMLResponse",
+          "value": "MASKED-3df27322"
+        }
+      ],
+      "otherFields": [],
+      "status": 302,
+      "serverDate": 1798391736000,
+      "respondedAt": 1798391736113,
+      "redirect": "http://app.localhost:18500/home",
+      "decoded": {
+        "SAMLResponse": "<samlp:Response xmlns:samlp=\"urn:oasis:names:tc:SAML:2.0:protocol\" xmlns:saml=\"urn:oasis:names:tc:SAML:2.0:assertion\" ID=\"_response1\" Version=\"2.0\" IssueInstant=\"2026-12-27T17:15:36.038Z\" Destination=\"http://app.localhost:18500/saml/acs\" InResponseTo=\"_req1798391735854\">\n  <saml:Issuer>http://idp.localhost:18501/metadata</saml:Issuer>\n  <samlp:Status>\n    <samlp:StatusCode Value=\"urn:oasis:names:tc:SAML:2.0:status:Success\"/>\n  </samlp:Status>\n  <saml:Assertion ID=\"_assertion1\" Version=\"2.0\" IssueInstant=\"2026-12-27T17:15:36.038Z\">\n    <saml:Issuer>http://idp.localhost:18501/metadata</saml:Issuer>\n    <ds:Signature xmlns:ds=\"http://www.w3.org/2000/09/xmldsig#\">\n      <ds:SignedInfo>\n        <ds:CanonicalizationMethod Algorithm=\"http://www.w3.org/2001/10/xml-exc-c14n#\"/>\n        <ds:SignatureMethod Algorithm=\"http://www.w3.org/2001/04/xmldsig-more#rsa-sha256\"/>\n        <ds:Reference URI=\"#_assertion1\">\n          <ds:DigestMethod Algorithm=\"http://www.w3.org/2001/04/xmlenc#sha256\"/>\n          <ds:DigestValue>MASKED-07587ec6</ds:DigestValue>\n        </ds:Reference>\n      </ds:SignedInfo>\n      <ds:SignatureValue>MASKED-61b4f0f1</ds:SignatureValue>\n      <ds:KeyInfo>\n        <ds:X509Data>\n          <ds:X509Certificate>MIIDUzCCAjugAwIBAgIUJCFqwXHtCRdC29eJP06ICXGBUXIwDQYJKoZIhvcNAQELBQAwOTERMA8GA1UECgwIRmFrZSBJZFAxJDAiBgNVBAMMG2xvZ2luLmlkcC50ZXN0IHNpZ25pbmcgMjAyNjAeFw0yNjAxMDEwMDAwMDBaFw00NjAxMDEwMDAwMDBaMDkxETAPBgNVBAoMCEZha2UgSWRQMSQwIgYDVQQDDBtsb2dpbi5pZHAudGVzdCBzaWduaW5nIDIwMjYwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQDTwi4Q8ra7eTeNwaw6HOdJ4ufj7OJuVRQ0+SIatzn3e0oPihC/TZEYLcUDbrbONI4PU5hrKw7WKFdhuVC/6LFmYqfg0JLkzuIyLvuWQ6rRsajXdYXUKTelm4u00doy0zfIJjAFK/PtpWWlnYfc2qlAHTkWeA+b0DHAljJDq42U2MQFreA0XOr0+n+VzQfokG//gnolNKHPJqUMUu/hcl0fk269WuIHJxvyl64iUnoNXAwbXce/gNA11+rcxvPuP2QdCpNkKtH5/7uYYcl9rxsJQGyHU/m0tlyUno0hUYjzri9Y4onPxybyAO4qC2tm/I16npgFheHfXrKTe5rAGIsjAgMBAAGjUzBRMB0GA1UdDgQWBBRlpGKcJ5FKZAcnRuMax7vnN6D6FTAfBgNVHSMEGDAWgBRlpGKcJ5FKZAcnRuMax7vnN6D6FTAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3DQEBCwUAA4IBAQCQXPcr7ycq7B5BOulbb8NKtBvF/EFIVhwX3SZMyahxOO+Hn1w3xM9jsUMqveJk+YPhFgik3PJMwG1JdepXBPHZTW0SU1FJTWGItXFzgPLYCbVZVGQVNjuxUT4i2s7i7npdvqG7ZOMQxdhtaejZQTsFhjIA3G5l5CjSsyjzB1VfvkCAAOlzvJ+L+mQdd/nB3UzsaXgkhRhcNc9B0MMSUpzOgnb3B+IMA56E6mIXBXAtgqp36EhPMTa3UI9B5k6Ds9lqWoGFnvFF/5waUY5K5h0EAyT+j0EVx5JlHvDVUcDntK6JsOMUCd2V397NSUCOmMO3bp2thjG9K8Cq+ELfT3F/</ds:X509Certificate>\n        </ds:X509Data>\n      </ds:KeyInfo>\n    </ds:Signature>\n    <saml:Subject>\n      <saml:NameID Format=\"urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress\">MASKED-5f4daba7</saml:NameID>\n      <saml:SubjectConfirmation Method=\"urn:oasis:names:tc:SAML:2.0:cm:bearer\">\n        <saml:SubjectConfirmationData NotOnOrAfter=\"2026-12-27T17:20:36.038Z\" Recipient=\"http://app.localhost:18500/saml/acs\" InResponseTo=\"_req1798391735854\"/>\n      </saml:SubjectConfirmation>\n    </saml:Subject>\n    <saml:Conditions NotBefore=\"2026-12-27T17:15:06.038Z\" NotOnOrAfter=\"2026-12-27T17:20:36.038Z\">\n      <saml:AudienceRestriction>\n        <saml:Audience>http://app.localhost:18500/metadata</saml:Audience>\n      </saml:AudienceRestriction>\n    </saml:Conditions>\n    <saml:AuthnStatement AuthnInstant=\"2026-12-27T17:15:36.038Z\" SessionIndex=\"MASKED-1de91a54\">\n      <saml:AuthnContext>\n        <saml:AuthnContextClassRef>urn:oasis:names:tc:SAML:2.0:ac:classes:PasswordProtectedTransport</saml:AuthnContextClassRef>\n      </saml:AuthnContext>\n    </saml:AuthnStatement>\n    <saml:AttributeStatement>\n      <saml:Attribute Name=\"department\">\n        <saml:AttributeValue>MASKED-f9f145e1</saml:AttributeValue>\n      </saml:Attribute>\n    </saml:AttributeStatement>\n  </saml:Assertion>\n</samlp:Response>"
+      }
+    },
+    {
+      "seq": 5,
+      "t": 1798391736116,
+      "method": "GET",
+      "url": "http://app.localhost:18500/home",
+      "type": "page",
+      "params": [],
+      "otherFields": [],
+      "status": 200,
+      "serverDate": 1798391736000,
+      "respondedAt": 1798391736121
+    }
+  ],
+  "format": "ssotrail-trace",
+  "id": "9ffbc58e-7212-4f8f-8118-1f6a9a347709",
+  "masked": true,
+  "name": "Login at app.localhost:18500",
+  "startedAt": 1798391735342,
+  "truncated": false,
+  "version": 1,
+  "findings": [
+    {
+      "id": "saml-status",
+      "severity": "ok",
+      "title": "The identity provider reports success",
+      "detail": "Status is Success.",
+      "events": [4]
+    },
+    {
+      "id": "saml-in-response-to",
+      "severity": "ok",
+      "title": "The response answers the recorded request",
+      "detail": "InResponseTo equals the ID of the request.",
+      "events": [2, 4]
+    },
+    {
+      "id": "saml-destination",
+      "severity": "ok",
+      "title": "The response went to the address it names",
+      "detail": "Received at http://app.localhost:18500/saml/acs.",
+      "events": [4]
+    },
+    {
+      "id": "saml-relay-state",
+      "severity": "ok",
+      "title": "RelayState came back unchanged",
+      "detail": "The app can continue where the user started.",
+      "events": [2, 4]
+    },
+    {
+      "id": "saml-audience",
+      "severity": "ok",
+      "title": "The audience is the app",
+      "detail": "Audience is http://app.localhost:18500/metadata.",
+      "events": [4]
+    },
+    {
+      "id": "saml-validity",
+      "severity": "ok",
+      "title": "The assertion was valid when it arrived",
+      "detail": "5 minutes were left.",
+      "events": [4]
+    },
+    {
+      "id": "saml-clock-skew",
+      "severity": "ok",
+      "title": "No sign of clock skew",
+      "detail": "The response does not come from the future, and the receiving server agrees with this browser's clock where it could be compared.",
+      "events": [4]
+    },
+    {
+      "id": "saml-signature",
+      "severity": "ok",
+      "title": "The response carries a signature",
+      "detail": "Signed: assertion. ssotrail does not verify the signature itself.",
+      "events": [4]
+    },
+    {
+      "id": "saml-certificate-expired",
+      "severity": "ok",
+      "title": "The signing certificate is within its dates",
+      "detail": "Valid until 2046-01-01.",
+      "events": [4]
+    }
+  ]
+}
