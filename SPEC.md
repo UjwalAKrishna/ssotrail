@@ -27,9 +27,9 @@ signatures cryptographically, WS-Federation, response bodies, cookies, any serve
 - The trace is held in `storage.session` (memory), so closing the browser removes it.
 - Cookies and request headers are never read. From response headers only `Location` and `Date` are kept.
 - Form fields that are not SAML/OIDC parameters are recorded by name only, so typed passwords are never stored.
-- Masking is an allow-list. Only fields known to be harmless keep their value; everything else becomes
-  `[masked #tag]`. Tags come from a random key per export, so equal values stay recognisable inside one file and cannot be
-  matched against guesses.
+- Masking is an allow-list. Only fields known to be harmless keep their value; everything else becomes `MASKED-` and eight
+  random hex digits. Equal values get equal tags inside one file. Tags are random rather than hashes, so they cannot be
+  checked against guesses.
 - An unmasked export needs an explicit tick and is named `...-UNMASKED.json`.
 
 ## 4. Surfaces
@@ -43,8 +43,9 @@ There is no CLI, so there are no exit codes.
 
 ## 5. Trace format
 JSON: `{ format: "ssotrail-trace", version: 1, id, name, startedAt, endedAt, masked, truncated, events[], findings? }`.
-An event is `{ seq, t, method, url, type, params[], otherFields[], status?, redirect?, serverDate?, error? }`.
-Masked exports carry `findings`, computed before masking, because some checks (PKCE hash) need the real value.
+An event is `{ seq, t, method, url, type, params[], otherFields[], status?, redirect?, serverDate?, respondedAt?, error?, decoded? }`.
+Masked exports carry `findings`, computed before masking, because some checks (PKCE hash) need the real value, and `decoded` messages with
+their secret parts replaced.
 Limits: 500 events and 8 MB per recording; the trace is marked `truncated` beyond that.
 
 ## 6. Checks
