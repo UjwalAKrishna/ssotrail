@@ -107,6 +107,7 @@ async function call(
 ): Promise<unknown> {
   const response = await fetch(`http://127.0.0.1:${PORT}${command}`, {
     method,
+    headers: { "content-type": "application/json" },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
   const { value } = (await response.json()) as { value: unknown };
