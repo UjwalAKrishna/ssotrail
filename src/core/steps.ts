@@ -25,6 +25,8 @@ export interface Step {
   saml?: SamlMessage;
   /** Decoded XML text of the SAML message. */
   xml?: string;
+  /** The file holds only a decoded copy of the message, not the bytes that were sent. */
+  copied?: boolean;
   idToken?: Jwt;
   /** Why a message could not be read. */
   error?: string;
@@ -129,9 +131,9 @@ async function decodeStep(
   if (step.kind === "saml-request" || step.kind === "saml-response") {
     const name = step.kind === "saml-request" ? "SAMLRequest" : "SAMLResponse";
     try {
-      step.xml =
-        event.decoded?.[name] ??
-        (await decodeSamlParam(param(step, name) ?? ""));
+      const copy = event.decoded?.[name];
+      if (copy !== undefined) step.copied = true;
+      step.xml = copy ?? (await decodeSamlParam(param(step, name) ?? ""));
       step.saml = await readSamlMessage(step.xml);
       if (step.saml.type !== "AuthnRequest" && step.saml.type !== "Response") {
         step.kind = "saml-logout";
