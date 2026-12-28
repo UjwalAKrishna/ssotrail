@@ -228,6 +228,8 @@ export class Masker {
         value: this.#attribute(a.name, a.local, a.value),
       })),
       children: element.children.map((c) => this.xml(c)),
+      // The ordered copy holds the same text unmasked, and only signature checks need it.
+      content: [],
     };
   }
 

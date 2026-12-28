@@ -10,6 +10,10 @@ export interface XmlAttribute {
   value: string;
 }
 
+/** Comments and processing instructions. Only canonicalisation looks at them. */
+export type XmlMisc =
+  { comment: string } | { instruction: string; data: string };
+
 export interface XmlElement {
   name: string;
   local: string;
@@ -18,6 +22,10 @@ export interface XmlElement {
   children: XmlElement[];
   /** All character data directly inside the element, joined. */
   text: string;
+  /** Everything inside the element in document order. */
+  content: (XmlElement | XmlMisc | string)[];
+  /** Namespace declarations in scope, by prefix. The default namespace has the prefix "". */
+  scope: Readonly<Record<string, string>>;
 }
 
 /** Messages never quote the document: they end up in shared traces. */
@@ -52,7 +60,8 @@ function decodeEntities(text: string): string {
 type Scope = Record<string, string>;
 
 export function parseXml(source: string): XmlElement {
-  const xml = source.replace(/^\uFEFF/, "");
+  // Line ends are normalised as section 2.11 of the XML specification requires.
+  const xml = source.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
   let at = 0;
 
   const read = (pattern: RegExp): string => {
@@ -70,7 +79,13 @@ export function parseXml(source: string): XmlElement {
   };
 
   let root: XmlElement | null = null;
-  const open: { element: XmlElement; scope: Scope }[] = [];
+  const open: XmlElement[] = [];
+  const addText = (parent: XmlElement, text: string): void => {
+    parent.text += text;
+    if (typeof parent.content.at(-1) === "string")
+      parent.content.push(`${parent.content.pop()}${text}`);
+    else if (text !== "") parent.content.push(text);
+  };
 
   while (at < xml.length) {
     const parent = open.at(-1);
@@ -78,25 +93,29 @@ export function parseXml(source: string): XmlElement {
       const next = xml.indexOf("<", at);
       const text = xml.slice(at, next === -1 ? xml.length : next);
       at += text.length;
-      if (parent) parent.element.text += decodeEntities(text);
+      if (parent) addText(parent, decodeEntities(text));
       else if (text.trim() !== "")
         throw new XmlError("Text outside the root element");
     } else if (xml.startsWith("<!--", at)) {
       at += 4;
-      skipTo("-->", "comment");
+      const comment = skipTo("-->", "comment");
+      parent?.content.push({ comment });
     } else if (xml.startsWith("<![CDATA[", at)) {
       if (!parent) throw new XmlError("Text outside the root element");
       at += 9;
-      parent.element.text += skipTo("]]>", "CDATA section");
+      addText(parent, skipTo("]]>", "CDATA section"));
     } else if (xml.startsWith("<?", at)) {
       at += 2;
-      skipTo("?>", "processing instruction");
+      const [, instruction = "", data = ""] =
+        /^(\S*)\s*([\s\S]*)$/.exec(skipTo("?>", "processing instruction")) ??
+        [];
+      parent?.content.push({ instruction, data });
     } else if (xml.startsWith("<!", at)) {
       throw new XmlError("Document type declarations are not allowed");
     } else if (xml.startsWith("</", at)) {
       at += 2;
       const name = skipTo(">", "closing tag").trimEnd();
-      if (!parent || parent.element.name !== name) {
+      if (!parent || parent.name !== name) {
         throw new XmlError("Unexpected closing tag");
       }
       open.pop();
@@ -124,7 +143,9 @@ export function parseXml(source: string): XmlElement {
         if (attributes.some((a) => a.name === attribute)) {
           throw new XmlError("Duplicate attribute");
         }
-        const value = decodeEntities(skipTo(quote, "attribute"));
+        const value = decodeEntities(
+          skipTo(quote, "attribute").replace(/[\t\n]/g, " "),
+        );
         attributes.push({
           name: attribute,
           local: localName(attribute),
@@ -150,10 +171,14 @@ export function parseXml(source: string): XmlElement {
         attributes,
         children: [],
         text: "",
+        content: [],
+        scope,
       };
-      if (parent) parent.element.children.push(element);
-      else root = element;
-      if (!empty) open.push({ element, scope });
+      if (parent) {
+        parent.children.push(element);
+        parent.content.push(element);
+      } else root = element;
+      if (!empty) open.push(element);
     }
   }
   if (open.length > 0) throw new XmlError("Missing closing tag");
