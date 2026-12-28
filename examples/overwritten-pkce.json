@@ -1,58 +1,58 @@
 {
-  "endedAt": 1798391742847,
+  "endedAt": 1798470353305,
   "events": [
     {
       "seq": 1,
-      "t": 1798391741931,
+      "t": 1798470352501,
       "method": "GET",
-      "url": "http://app.localhost:18500/oidc/login?mode=MASKED-0ce52a12",
+      "url": "http://app.localhost:18500/oidc/login?mode=MASKED-f62bb575",
       "type": "page",
       "params": [],
       "otherFields": [],
       "status": 200,
-      "serverDate": 1798391741000,
-      "respondedAt": 1798391741938
+      "serverDate": 1798470352000,
+      "respondedAt": 1798470352504
     },
     {
       "seq": 2,
-      "t": 1798391742022,
+      "t": 1798470352579,
       "method": "GET",
-      "url": "http://login.localhost:18502/authorize?client_id=web-app&response_type=code&scope=openid%20profile&redirect_uri=http%3A%2F%2Fapp.localhost%3A18500%2Fcallback&state=MASKED-a7b50145&nonce=MASKED-8ad7ffda&code_challenge=MASKED-c9ba4260&code_challenge_method=S256",
+      "url": "http://login.localhost:18502/authorize?client_id=web-app&response_type=code&scope=openid%20profile&redirect_uri=http%3A%2F%2Fapp.localhost%3A18500%2Fcallback&state=MASKED-9f467027&nonce=MASKED-d9a6af9f&code_challenge=MASKED-21dad6f5&code_challenge_method=S256",
       "type": "page",
       "params": [],
       "otherFields": [],
       "status": 200,
-      "serverDate": 1798391742000,
-      "respondedAt": 1798391742037
+      "serverDate": 1798470352000,
+      "respondedAt": 1798470352591
     },
     {
       "seq": 3,
-      "t": 1798391742230,
+      "t": 1798470352699,
       "method": "POST",
-      "url": "http://login.localhost:18502/login?client_id=web-app&response_type=code&scope=openid%20profile&redirect_uri=http%3A%2F%2Fapp.localhost%3A18500%2Fcallback&state=MASKED-a7b50145&nonce=MASKED-8ad7ffda&code_challenge=MASKED-c9ba4260&code_challenge_method=S256",
+      "url": "http://login.localhost:18502/login?client_id=web-app&response_type=code&scope=openid%20profile&redirect_uri=http%3A%2F%2Fapp.localhost%3A18500%2Fcallback&state=MASKED-9f467027&nonce=MASKED-d9a6af9f&code_challenge=MASKED-21dad6f5&code_challenge_method=S256",
       "type": "page",
       "params": [],
       "otherFields": ["password", "username"],
       "status": 302,
-      "serverDate": 1798391742000,
-      "respondedAt": 1798391742237,
-      "redirect": "http://app.localhost:18500/callback?code=MASKED-24e38f90&state=MASKED-a7b50145"
+      "serverDate": 1798470352000,
+      "respondedAt": 1798470352702,
+      "redirect": "http://app.localhost:18500/callback?code=MASKED-21d7d24e&state=MASKED-9f467027"
     },
     {
       "seq": 4,
-      "t": 1798391742238,
+      "t": 1798470352703,
       "method": "GET",
-      "url": "http://app.localhost:18500/callback?code=MASKED-24e38f90&state=MASKED-a7b50145",
+      "url": "http://app.localhost:18500/callback?code=MASKED-21d7d24e&state=MASKED-9f467027",
       "type": "page",
       "params": [],
       "otherFields": [],
       "status": 200,
-      "serverDate": 1798391742000,
-      "respondedAt": 1798391742242
+      "serverDate": 1798470352000,
+      "respondedAt": 1798470352707
     },
     {
       "seq": 5,
-      "t": 1798391742280,
+      "t": 1798470352741,
       "method": "POST",
       "url": "http://login.localhost:18502/token",
       "type": "fetch",
@@ -63,11 +63,11 @@
         },
         {
           "name": "code",
-          "value": "MASKED-24e38f90"
+          "value": "MASKED-21d7d24e"
         },
         {
           "name": "code_verifier",
-          "value": "MASKED-65789a8b"
+          "value": "MASKED-58d480ff"
         },
         {
           "name": "grant_type",
@@ -80,15 +80,15 @@
       ],
       "otherFields": [],
       "status": 400,
-      "serverDate": 1798391742000,
-      "respondedAt": 1798391742286
+      "serverDate": 1798470352000,
+      "respondedAt": 1798470352747
     }
   ],
   "format": "ssotrail-trace",
-  "id": "8aab47f8-0912-416c-a21f-6e6e16131ae5",
+  "id": "e3cf030f-1683-40fc-95cf-a67deb960ab0",
   "masked": true,
   "name": "Login at app.localhost:18500",
-  "startedAt": 1798391741416,
+  "startedAt": 1798470351983,
   "truncated": false,
   "version": 1,
   "findings": [
