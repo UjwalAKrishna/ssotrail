@@ -4,7 +4,7 @@ Thanks for considering a contribution. This document covers local setup, the bra
 
 ## Setup
 
-Requirements: Node.js 22.18 or newer, npm, and OpenSSL on PATH (the tests create certificates with it).
+Requirements: Node.js 22.18 or newer and npm.
 
 ```sh
 git clone https://github.com/UjwalAKrishna/ssotrail.git

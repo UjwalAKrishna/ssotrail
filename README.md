@@ -62,11 +62,26 @@ Then load `dist/chrome` unpacked, or `dist/firefox/manifest.json` as a temporary
 | Audience against the app's entity ID | `redirect_uri` refused, or different from the callback |
 | `NotBefore` and `NotOnOrAfter` by the app's clock, clock skew | `state` missing, dropped or mixed up |
 | `Destination`, `Recipient`, `InResponseTo`, issuer | `nonce` present, and equal in the ID token |
-| Signature present, weak algorithm | PKCE used, its method, and whether the verifier fits |
+| Signature present, valid, and covering what the app reads; weak algorithm | PKCE used, its method, and whether the verifier fits |
 | Certificate expired, not yet valid, or not the one you expect | ID token audience, issuer and lifetime |
 | `RelayState` unchanged | Client secret in the browser, failed token request |
 
-To check the certificate, paste the one your app trusts (PEM or metadata XML) under "Compare with the certificate your app trusts".
+To check the certificate, paste or load the one your app trusts (PEM or metadata XML) under "Compare with the certificate your app trusts".
+
+### Signature check
+
+For a SAML response, ssotrail recomputes the digest of the signed element and checks the signature value, and tells these cases apart:
+
+| Result | Meaning |
+| :-- | :-- |
+| Valid | The content is unchanged and the signature fits. Without the certificate your app trusts, this is only true for the certificate in the message, which anyone can choose |
+| Content was changed after signing | The digest differs. Often a proxy or plug-in that rewrites the XML |
+| Does not match the certificate | The signature value was made with another key |
+| Signed with a different certificate | The signature is intact, but not made with the certificate you expect |
+| Does not cover what the app may read | An assertion without a signature sits next to a signed element: the shape of a signature wrapping attack |
+| Not checked, or partly checked | The finding names the algorithm or transform that is not supported |
+
+Supported: RSA with SHA-256, SHA-384 and SHA-512, ECDSA with SHA-256 on P-256, P-384 and P-521, digests with SHA-256, SHA-384 and SHA-512, the enveloped signature transform, and exclusive canonicalisation with or without a prefix list. Not checked: SHA-1, RSA-PSS, inclusive canonicalisation, signatures inside encrypted assertions, signed login and logout requests, the `Signature` parameter of the redirect binding, certificate chains and revocation, and ID tokens. A masked trace carries the results along, because its content no longer has the signed bytes.
 
 ## Compare two logins
 
@@ -96,7 +111,8 @@ The viewer also opens the JSON files that [SAML-tracer](https://github.com/Simpl
 
 ## Limits
 
-- It does not verify signatures. It shows that one is present, its algorithm and its certificate. A trace without findings is not proof that a login is secure.
+- The signature check is a diagnosis of a captured message. It does not show what your app verified, and a trace without findings is not proof that a login is secure.
+- The signature of an ID token is not verified.
 - It does not decrypt encrypted assertions, and it cannot change, forge or replay anything.
 - Only traffic in the browser is visible. Token requests made by a server or a service worker, artifact resolution and the app's own log are not.
 - WS-Federation is not supported.
