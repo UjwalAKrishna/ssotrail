@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { deflateRawSync } from "node:zlib";
 import { fromBase64, inflateRaw } from "../../src/core/encoding.ts";
@@ -82,7 +83,12 @@ test("reads times with and without a zone", () => {
 });
 
 test("reads certificates made by OpenSSL", async () => {
-  const certificate = await parseCertificate(certificatePem("expired"));
+  const certificate = await parseCertificate(
+    readFileSync(
+      new URL("../fixtures/certs/openssl.pem", import.meta.url),
+      "utf8",
+    ),
+  );
   assert.equal(
     certificate.subject,
     "O=Fake IdP, CN=login.idp.test signing 2024",
@@ -90,6 +96,7 @@ test("reads certificates made by OpenSSL", async () => {
   assert.equal(certificate.notBefore, Date.UTC(2024, 0, 1));
   assert.equal(certificate.notAfter, Date.UTC(2026, 0, 1));
   assert.match(certificate.fingerprint, /^[0-9a-f]{64}$/);
+  assert.equal(certificate.publicKey.type, "RSA");
 });
 
 test("finds certificates in PEM bundles and metadata", async () => {
@@ -101,6 +108,14 @@ test("finds certificates in PEM bundles and metadata", async () => {
   const body = certificatePem("current").replace(/-----[^-]+-----/g, "");
   const metadata = `<md:KeyDescriptor><ds:X509Certificate>${body}</ds:X509Certificate></md:KeyDescriptor>`;
   assert.equal((await parseCertificates(metadata)).length, 1);
+  const key = (use: string, name: "current" | "rotated" | "expired") =>
+    `<md:KeyDescriptor${use}><ds:KeyInfo><ds:X509Data><ds:X509Certificate>${certificatePem(name).replace(/-----[^-]+-----/g, "")}</ds:X509Certificate></ds:X509Data></ds:KeyInfo></md:KeyDescriptor>`;
+  const whole = `<md:EntityDescriptor xmlns:md="urn:oasis:names:tc:SAML:2.0:metadata" xmlns:ds="http://www.w3.org/2000/09/xmldsig#"><md:IDPSSODescriptor>${key(' use="signing"', "current")}${key(' use="encryption"', "rotated")}</md:IDPSSODescriptor><md:SPSSODescriptor>${key("", "expired")}</md:SPSSODescriptor></md:EntityDescriptor>`;
+  assert.deepEqual(
+    (await parseCertificates(whole)).map((c) => c.subject),
+    ["O=Fake IdP TEST ONLY, CN=login.idp.test signing 2026"],
+    "only the certificates that sign logins",
+  );
   await assert.rejects(parseCertificates("hello"), /certificate/i);
   await assert.rejects(parseCertificates("MIIB"), /Unexpected end|certificate/);
 });
