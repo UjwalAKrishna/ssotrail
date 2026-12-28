@@ -80,6 +80,7 @@ export const SAML_CASES: Record<string, () => Partial<ResponseOptions>> = {
   good: () => ({}),
   audience: () => ({ audience: `${APP}/metadata/` }),
   certificate: () => ({ certificate: "expired" }),
+  rewritten: () => ({ rewrite: ["Hush Projects", "Hush  Projects"] }),
   clock: () => ({
     issueInstant: new Date(Date.now() + 300_000),
     notBefore: new Date(Date.now() + 270_000),

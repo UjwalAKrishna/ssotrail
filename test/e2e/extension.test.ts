@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import type { Page } from "playwright";
 import type { Trace } from "../../src/core/trace.ts";
 import { type Extension, launchExtension } from "../support/chromium.ts";
+import { certificatePem } from "../support/saml.ts";
 import { APP, startServers } from "../support/servers.ts";
 
 const OFFLINE_VIEWER = pathToFileURL(
@@ -131,7 +132,10 @@ test("records a failed SAML login, explains it and exports it without secrets", 
   assert.doesNotMatch(stored, /cookie-value/, "cookies are not recorded");
 
   const file = await save(viewer);
-  const json = await readFile(file, "utf8");
+  const json = (await readFile(file, "utf8")).replace(
+    /<ds:X509Certificate>[^<]+/g,
+    "",
+  );
   assert.doesNotMatch(json, /lovelace|hush|aHVzaC|hunter2|\/reports/i);
 
   const offline = await extension.context.newPage();
@@ -160,10 +164,7 @@ test("explains a certificate that expired and one that is not the expected one",
   assert.ok(
     (await titles(viewer)).includes("The signing certificate has expired"),
   );
-  const pem = await readFile(
-    new URL("../fixtures/certs/current.pem", import.meta.url),
-    "utf8",
-  );
+  const pem = certificatePem("current");
   await viewer.click("text=Compare with the certificate your app trusts");
   await viewer.fill("#certificate", pem);
   await viewer.click("#certificate-check");
@@ -173,6 +174,45 @@ test("explains a certificate that expired and one that is not the expected one",
   await viewer.fill("#certificate", "nonsense");
   await viewer.click("#certificate-check");
   await viewer.waitForSelector("#message:not([hidden])");
+});
+
+test("checks the signature, also against a certificate loaded from a file", async () => {
+  await record();
+  await samlLogin("good");
+  const viewer = await stop();
+  const signature = viewer.locator(".finding", {
+    hasText: "The signature on the assertion is valid",
+  });
+  assert.match(
+    (await signature.locator("p").textContent()) ?? "",
+    /does not show who signed it/,
+  );
+  await viewer.click("text=Compare with the certificate your app trusts");
+  const metadata = path.join(dir, "metadata.xml");
+  const body = certificatePem("current").replace(/-----[^-]+-----/g, "");
+  await writeFile(
+    metadata,
+    `<EntityDescriptor xmlns="urn:oasis:names:tc:SAML:2.0:metadata"><IDPSSODescriptor><KeyDescriptor use="signing"><KeyInfo xmlns="http://www.w3.org/2000/09/xmldsig#"><X509Data><X509Certificate>${body}</X509Certificate></X509Data></KeyInfo></KeyDescriptor></IDPSSODescriptor></EntityDescriptor>`,
+  );
+  const chooser = viewer.waitForEvent("filechooser");
+  await viewer.click("#certificate-load");
+  await (await chooser).setFiles(metadata);
+  await viewer
+    .locator(".finding", {
+      hasText: "was made with the certificate you expect",
+    })
+    .waitFor({ state: "attached" });
+});
+
+test("explains a response that was changed after signing", async () => {
+  await record();
+  await samlLogin("rewritten");
+  const viewer = await stop();
+  assert.ok(
+    (await titles(viewer)).includes(
+      "The content of the assertion was changed after signing",
+    ),
+  );
 });
 
 test("records an OpenID Connect login with a fragment and a token request", async () => {

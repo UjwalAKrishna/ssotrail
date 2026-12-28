@@ -108,13 +108,17 @@ async function readRequest(
       ? new URL(location, raw.url).href
       : location;
 
-  const name =
-    messageName ??
-    eventParams(event).find(
-      (p) => p.name === "SAMLResponse" || p.name === "SAMLRequest",
-    )?.name;
-  if (name && typeof raw.saml === "string" && raw.saml !== "")
-    event.decoded = { [name]: raw.saml };
+  // The message as it was sent is better than SAML-tracer's decoded copy: signatures depend on it.
+  const message = eventParams(event).find(
+    (p) => p.name === "SAMLResponse" || p.name === "SAMLRequest",
+  );
+  if (
+    message &&
+    typeof raw.saml === "string" &&
+    raw.saml !== "" &&
+    !(await isIntact([message]))
+  )
+    event.decoded = { [message.name]: raw.saml };
   return event;
 }
 

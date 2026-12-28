@@ -20,7 +20,7 @@ First comment:
 >
 > ssotrail records the tab while you sign in and checks those things. The file you export is masked by an allow-list, so a field it does not know is masked too.
 >
-> It does not verify signatures and it does not decrypt assertions, so it is a debugging aid and not a security scanner.
+> It checks the signature of SAML responses but not of ID tokens, and it does not decrypt assertions, so it is a debugging aid and not a security scanner.
 
 Gallery captions:
 
@@ -41,7 +41,7 @@ First comment:
 >
 > Masking was the part I spent the most care on. It is an allow-list, and tags are random and not hashes, so a short value cannot be guessed from its tag. PKCE can only be checked with the real verifier, so findings are worked out before masking and stored in the file.
 >
-> Limits: no signature verification, no decryption, nothing server-side, no WS-Federation. It needs access to all sites, because a login can go to any host.
+> Limits: no ID token signature verification, no decryption, nothing server-side, no WS-Federation. It needs access to all sites, because a login can go to any host.
 >
 > SAML-tracer is the established tool for SAML and ssotrail opens its exports. There is also an SSO Tracer add-on for Firefox that covers both protocols.
 >
@@ -75,7 +75,7 @@ Title: A recorder for OpenID Connect logins that tells you when PKCE or state go
 2. OpenID Connect and OAuth are on the same timeline: state, nonce, redirect_uri, PKCE.
 3. Compare a failed login with one that worked. IDs and times are left out, so the real difference stands out.
 4. Exports are masked by an allow-list. Nothing leaves the browser.
-5. It does not verify signatures or decrypt assertions. Try the viewer with a sample: [site link]
+5. It checks SAML response signatures. It does not verify ID tokens or decrypt assertions. Try the viewer with a sample: [site link]
 
 ## LinkedIn
 
@@ -83,7 +83,7 @@ Title: A recorder for OpenID Connect logins that tells you when PKCE or state go
 >
 > I built ssotrail, an open source browser extension that records one SAML or OpenID Connect login, explains it in plain words and exports a trace with the secrets masked, ready to review and send.
 >
-> It is a debugging aid. It does not verify signatures, and it cannot see what happens between servers.
+> It is a debugging aid. It does not verify ID token signatures, and it cannot see what happens between servers.
 >
 > [Your own experience here.]
 >

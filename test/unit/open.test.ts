@@ -97,6 +97,7 @@ test("imports a SAML-tracer export", async () => {
   assert.equal(findings.get("saml-audience")?.severity, "problem");
   assert.equal(findings.get("saml-validity")?.severity, "ok");
   assert.equal(findings.get("saml-relay-state")?.severity, "ok");
+  assert.equal(findings.get("saml-signature-check")?.severity, "ok");
 });
 
 test("imports a SAML-tracer export with overwritten values", async () => {
@@ -109,6 +110,10 @@ test("imports a SAML-tracer export with overwritten values", async () => {
     "a hidden value is not a lost value",
   );
   assert.equal(findings.has("unreadable"), false);
+  assert.match(
+    findings.get("saml-signature-check")?.detail ?? "",
+    /decoded copy/,
+  );
 });
 
 test("imports the older header format", async () => {

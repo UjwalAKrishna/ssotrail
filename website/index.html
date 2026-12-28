@@ -127,7 +127,7 @@
           <li><b>Addresses</b> Destination, Recipient and ACS URL match</li>
           <li><b>Request</b> InResponseTo answers the login you started</li>
           <li><b>Certificate</b> Expired, not yet valid, or not the one you trust</li>
-          <li><b>Signature</b> Present, and not SHA-1</li>
+          <li><b>Signature</b> Valid, covers the assertion, and not SHA-1</li>
           <li><b>RelayState</b> Came back unchanged</li>
         </ul>
       </article>
@@ -252,7 +252,7 @@ npm run build</code></pre>
   <section id="faq" class="wrap section narrow" aria-labelledby="faq-title">
     <div class="head" data-reveal><h2 id="faq-title">Questions</h2></div>
     <div data-reveal>
-      <details><summary>Does it verify signatures?</summary><p>No. It shows whether a signature is there, its algorithm and the certificate, and whether that certificate has expired or differs from the one you expect. A trace that passes is not proof that a login is secure.</p></details>
+      <details><summary>Does it verify signatures?</summary><p>For SAML responses, yes: RSA with SHA-256, SHA-384 or SHA-512 and ECDSA with SHA-256. It says whether the content was changed after signing, whether the signature fits the certificate you expect, and names anything it does not support. ID token signatures are not verified. It is a diagnosis: a trace that passes is not proof that a login is secure.</p></details>
       <details><summary>Can it change or replay a login?</summary><p>No. It only observes. Changing assertions, forging messages and replaying tokens are out of scope.</p></details>
       <details><summary>Can it read encrypted assertions?</summary><p>No. It tells you that the assertion is encrypted. Audience, validity and attributes can then only be checked by the app.</p></details>
       <details><summary>What does it miss?</summary><p>Everything that does not pass through the browser: server-side token requests, artifact resolution, and the reason an app writes to its own log. Service workers that make token requests are not recorded either. WS-Federation is not supported.</p></details>

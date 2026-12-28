@@ -178,6 +178,178 @@
     return scheme === -1 ? base : base.slice(scheme + 3);
   }
 
+  // src/core/xml.ts
+  var XmlError = class extends Error {
+  };
+  var MAX_DEPTH = 200;
+  var NAME = /[^\s/>=<"'&]+/y;
+  var SPACE = /\s*/y;
+  var NAMED = {
+    lt: "<",
+    gt: ">",
+    amp: "&",
+    quot: '"',
+    apos: "'"
+  };
+  function decodeEntities(text2) {
+    return text2.replace(/&([^;&\s]{0,12});?/g, (match, body) => {
+      if (match.endsWith(";")) {
+        const named2 = Object.hasOwn(NAMED, body) ? NAMED[body] : void 0;
+        if (named2 !== void 0) return named2;
+        const number = /^#(?:x([0-9a-fA-F]{1,6})|([0-9]{1,7}))$/.exec(body);
+        const code = number ? Number.parseInt(number[1] ?? number[2] ?? "", number[1] ? 16 : 10) : Number.NaN;
+        if (code > 0 && code <= 1114111) return String.fromCodePoint(code);
+      }
+      throw new XmlError("Unknown entity");
+    });
+  }
+  function parseXml(source) {
+    const xml = source.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+    let at = 0;
+    const read = (pattern) => {
+      pattern.lastIndex = at;
+      const match = pattern.exec(xml)?.[0] ?? "";
+      at += match.length;
+      return match;
+    };
+    const skipTo = (end, what) => {
+      const stop = xml.indexOf(end, at);
+      if (stop === -1) throw new XmlError(`Unfinished ${what}`);
+      const content = xml.slice(at, stop);
+      at = stop + end.length;
+      return content;
+    };
+    let root = null;
+    const open = [];
+    const addText = (parent, text2) => {
+      parent.text += text2;
+      if (typeof parent.content.at(-1) === "string")
+        parent.content.push(`${parent.content.pop()}${text2}`);
+      else if (text2 !== "") parent.content.push(text2);
+    };
+    while (at < xml.length) {
+      const parent = open.at(-1);
+      if (xml[at] !== "<") {
+        const next = xml.indexOf("<", at);
+        const text2 = xml.slice(at, next === -1 ? xml.length : next);
+        at += text2.length;
+        if (parent) addText(parent, decodeEntities(text2));
+        else if (text2.trim() !== "")
+          throw new XmlError("Text outside the root element");
+      } else if (xml.startsWith("<!--", at)) {
+        at += 4;
+        const comment = skipTo("-->", "comment");
+        parent?.content.push({ comment });
+      } else if (xml.startsWith("<![CDATA[", at)) {
+        if (!parent) throw new XmlError("Text outside the root element");
+        at += 9;
+        addText(parent, skipTo("]]>", "CDATA section"));
+      } else if (xml.startsWith("<?", at)) {
+        at += 2;
+        const [, instruction = "", data = ""] = /^(\S*)\s*([\s\S]*)$/.exec(skipTo("?>", "processing instruction")) ?? [];
+        parent?.content.push({ instruction, data });
+      } else if (xml.startsWith("<!", at)) {
+        throw new XmlError("Document type declarations are not allowed");
+      } else if (xml.startsWith("</", at)) {
+        at += 2;
+        const name = skipTo(">", "closing tag").trimEnd();
+        if (!parent || parent.name !== name) {
+          throw new XmlError("Unexpected closing tag");
+        }
+        open.pop();
+      } else {
+        at += 1;
+        if (root && !parent) throw new XmlError("More than one root element");
+        if (open.length >= MAX_DEPTH)
+          throw new XmlError("Elements are nested too deeply");
+        const name = read(NAME);
+        if (name === "") throw new XmlError("Expected an element name");
+        const attributes = [];
+        read(SPACE);
+        while (at < xml.length && xml[at] !== ">" && xml[at] !== "/") {
+          const attribute = read(NAME);
+          read(SPACE);
+          if (attribute === "" || xml[at] !== "=")
+            throw new XmlError("Broken attribute");
+          at += 1;
+          read(SPACE);
+          const quote = xml[at];
+          if (quote !== '"' && quote !== "'")
+            throw new XmlError("Unquoted attribute");
+          at += 1;
+          if (attributes.some((a) => a.name === attribute)) {
+            throw new XmlError("Duplicate attribute");
+          }
+          const value = decodeEntities(
+            skipTo(quote, "attribute").replace(/[\t\n]/g, " ")
+          );
+          attributes.push({
+            name: attribute,
+            local: localName(attribute),
+            value
+          });
+          read(SPACE);
+        }
+        const empty = xml[at] === "/";
+        if (empty) at += 1;
+        if (xml[at] !== ">") throw new XmlError("Unfinished tag");
+        at += 1;
+        const scope = Object.create(parent?.scope ?? null);
+        for (const a of attributes) {
+          if (a.name === "xmlns") scope[""] = a.value;
+          else if (a.name.startsWith("xmlns:")) scope[a.local] = a.value;
+        }
+        const colon = name.indexOf(":");
+        const element = {
+          name,
+          local: localName(name),
+          ns: scope[colon === -1 ? "" : name.slice(0, colon)] ?? "",
+          attributes,
+          children: [],
+          text: "",
+          content: [],
+          scope
+        };
+        if (parent) {
+          parent.children.push(element);
+          parent.content.push(element);
+        } else root = element;
+        if (!empty) open.push(element);
+      }
+    }
+    if (open.length > 0) throw new XmlError("Missing closing tag");
+    if (!root) throw new XmlError("No XML found");
+    return root;
+  }
+  function localName(name) {
+    return name.slice(name.indexOf(":") + 1);
+  }
+  function attr(element, name) {
+    return element?.attributes.find((a) => a.name === name)?.value;
+  }
+  function children(element, ns, local) {
+    return element?.children.filter((c) => c.local === local && c.ns === ns) ?? [];
+  }
+  function child(element, ns, local) {
+    return children(element, ns, local)[0];
+  }
+  function escapeXml(text2) {
+    return text2.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  }
+  function formatXml(element, depth = 0) {
+    const pad = "  ".repeat(depth);
+    const attributes = element.attributes.map((a) => ` ${a.name}="${escapeXml(a.value).replaceAll('"', "&quot;")}"`).join("");
+    const text2 = escapeXml(element.text.trim());
+    if (element.children.length === 0) {
+      return text2 === "" ? `${pad}<${element.name}${attributes}/>` : `${pad}<${element.name}${attributes}>${text2}</${element.name}>`;
+    }
+    const lines = element.children.map((c) => formatXml(c, depth + 1));
+    if (text2 !== "") lines.unshift(`${pad}  ${text2}`);
+    return `${pad}<${element.name}${attributes}>
+${lines.join("\n")}
+${pad}</${element.name}>`;
+  }
+
   // src/core/x509.ts
   var CertificateError = class extends Error {
   };
@@ -197,7 +369,12 @@
     }
     const end = at + length;
     if (end > bytes.length) throw new CertificateError("Unexpected end");
-    return { node: { tag, bytes: bytes.subarray(at, end) }, end };
+    const node = {
+      tag,
+      bytes: bytes.subarray(at, end),
+      whole: bytes.subarray(start, end)
+    };
+    return { node, end };
   }
   function readAll(bytes) {
     const nodes = [];
@@ -216,6 +393,41 @@
     "55040a": "O",
     "55040b": "OU"
   };
+  var RSA = "2a864886f70d010101";
+  var EC = "2a8648ce3d0201";
+  var CURVES = {
+    "2a8648ce3d030107": "P-256",
+    "2b81040022": "P-384",
+    "2b81040023": "P-521"
+  };
+  function dotted(bytes) {
+    const parts = [];
+    let value = 0;
+    for (const byte of bytes) {
+      value = value * 128 + (byte & 127);
+      if (byte < 128) {
+        parts.push(value);
+        value = 0;
+      }
+    }
+    const first = parts.shift() ?? 0;
+    const root = Math.min(2, Math.floor(first / 40));
+    return [root, first - root * 40, ...parts].join(".");
+  }
+  function readPublicKey(node) {
+    const algorithm2 = readAll(node.bytes)[0];
+    const [oid, parameters] = algorithm2 ? readAll(algorithm2.bytes) : [];
+    if (!oid) throw new CertificateError("Not a certificate");
+    const name = toHex(oid.bytes);
+    const curve = name === EC && parameters ? CURVES[toHex(parameters.bytes)] : void 0;
+    const type = name === RSA ? "RSA" : curve;
+    return {
+      type: type ?? {
+        unknown: dotted(name === EC && parameters ? parameters.bytes : oid.bytes)
+      },
+      spki: new Uint8Array(node.whole)
+    };
+  }
   function readText(node) {
     if (node.tag === 30) {
       let out = "";
@@ -273,8 +485,8 @@
     if (tbs?.tag !== 48) throw new CertificateError("Not a certificate");
     const fields = readAll(tbs.bytes);
     if (fields[0]?.tag === 160) fields.shift();
-    const [, , issuer, validity, subject] = fields;
-    if (!issuer || !validity || !subject)
+    const [, , issuer, validity, subject, key2] = fields;
+    if (!issuer || !validity || !subject || !key2)
       throw new CertificateError("Not a certificate");
     const [from, to] = readAll(validity.bytes);
     if (!from || !to) throw new CertificateError("Not a certificate");
@@ -283,16 +495,40 @@
       issuer: readName(issuer),
       notBefore: readTime(from),
       notAfter: readTime(to),
-      fingerprint: toHex(await sha256(der))
+      fingerprint: toHex(await sha256(der)),
+      publicKey: readPublicKey(key2)
     };
   }
+  var MD = "urn:oasis:names:tc:SAML:2.0:metadata";
+  var DS = "http://www.w3.org/2000/09/xmldsig#";
+  function metadataBlocks(text2) {
+    if (!text2.trimStart().startsWith("<")) return [];
+    const blocks = [];
+    const visit = (element) => {
+      if (element.ns === MD && element.local === "IDPSSODescriptor") {
+        for (const key2 of children(element, MD, "KeyDescriptor")) {
+          if (attr(key2, "use") === "encryption") continue;
+          for (const data of children(child(key2, DS, "KeyInfo"), DS, "X509Data"))
+            for (const node of children(data, DS, "X509Certificate"))
+              blocks.push(node.text);
+        }
+      } else element.children.forEach(visit);
+    };
+    try {
+      visit(parseXml(text2));
+    } catch {
+    }
+    return blocks;
+  }
   async function parseCertificates(text2) {
-    const blocks = [
+    const fromMetadata = metadataBlocks(text2);
+    const anywhere = [
       ...text2.matchAll(
         /-----BEGIN CERTIFICATE-----([\s\S]*?)-----END CERTIFICATE-----/g
       ),
       ...text2.matchAll(/<(?:[\w.-]+:)?X509Certificate(?:\s[^>]*)?>([^<]+)</g)
     ].map((m) => m[1] ?? "");
+    const blocks = fromMetadata.length > 0 ? fromMetadata : anywhere;
     const found = [];
     for (const block of blocks.length > 0 ? blocks : [text2]) {
       const certificate = await parseCertificate(block);
@@ -302,168 +538,10 @@
     return found;
   }
 
-  // src/core/xml.ts
-  var XmlError = class extends Error {
-  };
-  var MAX_DEPTH = 200;
-  var NAME = /[^\s/>=<"'&]+/y;
-  var SPACE = /\s*/y;
-  var NAMED = {
-    lt: "<",
-    gt: ">",
-    amp: "&",
-    quot: '"',
-    apos: "'"
-  };
-  function decodeEntities(text2) {
-    return text2.replace(/&([^;&\s]{0,12});?/g, (match, body) => {
-      if (match.endsWith(";")) {
-        const named = Object.hasOwn(NAMED, body) ? NAMED[body] : void 0;
-        if (named !== void 0) return named;
-        const number = /^#(?:x([0-9a-fA-F]{1,6})|([0-9]{1,7}))$/.exec(body);
-        const code = number ? Number.parseInt(number[1] ?? number[2] ?? "", number[1] ? 16 : 10) : Number.NaN;
-        if (code > 0 && code <= 1114111) return String.fromCodePoint(code);
-      }
-      throw new XmlError("Unknown entity");
-    });
-  }
-  function parseXml(source) {
-    const xml = source.replace(/^\uFEFF/, "");
-    let at = 0;
-    const read = (pattern) => {
-      pattern.lastIndex = at;
-      const match = pattern.exec(xml)?.[0] ?? "";
-      at += match.length;
-      return match;
-    };
-    const skipTo = (end, what) => {
-      const stop = xml.indexOf(end, at);
-      if (stop === -1) throw new XmlError(`Unfinished ${what}`);
-      const content = xml.slice(at, stop);
-      at = stop + end.length;
-      return content;
-    };
-    let root = null;
-    const open = [];
-    while (at < xml.length) {
-      const parent = open.at(-1);
-      if (xml[at] !== "<") {
-        const next = xml.indexOf("<", at);
-        const text2 = xml.slice(at, next === -1 ? xml.length : next);
-        at += text2.length;
-        if (parent) parent.element.text += decodeEntities(text2);
-        else if (text2.trim() !== "")
-          throw new XmlError("Text outside the root element");
-      } else if (xml.startsWith("<!--", at)) {
-        at += 4;
-        skipTo("-->", "comment");
-      } else if (xml.startsWith("<![CDATA[", at)) {
-        if (!parent) throw new XmlError("Text outside the root element");
-        at += 9;
-        parent.element.text += skipTo("]]>", "CDATA section");
-      } else if (xml.startsWith("<?", at)) {
-        at += 2;
-        skipTo("?>", "processing instruction");
-      } else if (xml.startsWith("<!", at)) {
-        throw new XmlError("Document type declarations are not allowed");
-      } else if (xml.startsWith("</", at)) {
-        at += 2;
-        const name = skipTo(">", "closing tag").trimEnd();
-        if (!parent || parent.element.name !== name) {
-          throw new XmlError("Unexpected closing tag");
-        }
-        open.pop();
-      } else {
-        at += 1;
-        if (root && !parent) throw new XmlError("More than one root element");
-        if (open.length >= MAX_DEPTH)
-          throw new XmlError("Elements are nested too deeply");
-        const name = read(NAME);
-        if (name === "") throw new XmlError("Expected an element name");
-        const attributes = [];
-        read(SPACE);
-        while (at < xml.length && xml[at] !== ">" && xml[at] !== "/") {
-          const attribute = read(NAME);
-          read(SPACE);
-          if (attribute === "" || xml[at] !== "=")
-            throw new XmlError("Broken attribute");
-          at += 1;
-          read(SPACE);
-          const quote = xml[at];
-          if (quote !== '"' && quote !== "'")
-            throw new XmlError("Unquoted attribute");
-          at += 1;
-          if (attributes.some((a) => a.name === attribute)) {
-            throw new XmlError("Duplicate attribute");
-          }
-          const value = decodeEntities(skipTo(quote, "attribute"));
-          attributes.push({
-            name: attribute,
-            local: localName(attribute),
-            value
-          });
-          read(SPACE);
-        }
-        const empty = xml[at] === "/";
-        if (empty) at += 1;
-        if (xml[at] !== ">") throw new XmlError("Unfinished tag");
-        at += 1;
-        const scope = Object.create(parent?.scope ?? null);
-        for (const a of attributes) {
-          if (a.name === "xmlns") scope[""] = a.value;
-          else if (a.name.startsWith("xmlns:")) scope[a.local] = a.value;
-        }
-        const colon = name.indexOf(":");
-        const element = {
-          name,
-          local: localName(name),
-          ns: scope[colon === -1 ? "" : name.slice(0, colon)] ?? "",
-          attributes,
-          children: [],
-          text: ""
-        };
-        if (parent) parent.element.children.push(element);
-        else root = element;
-        if (!empty) open.push({ element, scope });
-      }
-    }
-    if (open.length > 0) throw new XmlError("Missing closing tag");
-    if (!root) throw new XmlError("No XML found");
-    return root;
-  }
-  function localName(name) {
-    return name.slice(name.indexOf(":") + 1);
-  }
-  function attr(element, name) {
-    return element?.attributes.find((a) => a.name === name)?.value;
-  }
-  function children(element, ns, local) {
-    return element?.children.filter((c) => c.local === local && c.ns === ns) ?? [];
-  }
-  function child(element, ns, local) {
-    return children(element, ns, local)[0];
-  }
-  function escapeXml(text2) {
-    return text2.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-  }
-  function formatXml(element, depth = 0) {
-    const pad = "  ".repeat(depth);
-    const attributes = element.attributes.map((a) => ` ${a.name}="${escapeXml(a.value).replaceAll('"', "&quot;")}"`).join("");
-    const text2 = escapeXml(element.text.trim());
-    if (element.children.length === 0) {
-      return text2 === "" ? `${pad}<${element.name}${attributes}/>` : `${pad}<${element.name}${attributes}>${text2}</${element.name}>`;
-    }
-    const lines = element.children.map((c) => formatXml(c, depth + 1));
-    if (text2 !== "") lines.unshift(`${pad}  ${text2}`);
-    return `${pad}<${element.name}${attributes}>
-${lines.join("\n")}
-${pad}</${element.name}>`;
-  }
-
   // src/core/saml.ts
   var SAMLP = "urn:oasis:names:tc:SAML:2.0:protocol";
   var SAML = "urn:oasis:names:tc:SAML:2.0:assertion";
-  var DS = "http://www.w3.org/2000/09/xmldsig#";
+  var DS2 = "http://www.w3.org/2000/09/xmldsig#";
   async function decodeSamlParam(value) {
     const bytes = fromBase64(value);
     const start = bytes[0];
@@ -489,17 +567,17 @@ ${pad}</${element.name}>`;
     );
   }
   async function readSignature(element) {
-    const signature = child(element, DS, "Signature");
+    const signature = child(element, DS2, "Signature");
     if (!signature) return void 0;
-    const info = child(signature, DS, "SignedInfo");
+    const info = child(signature, DS2, "SignedInfo");
     const certificates = [];
     let unreadable = 0;
     for (const data of children(
-      child(signature, DS, "KeyInfo"),
-      DS,
+      child(signature, DS2, "KeyInfo"),
+      DS2,
       "X509Data"
     )) {
-      for (const node of children(data, DS, "X509Certificate")) {
+      for (const node of children(data, DS2, "X509Certificate")) {
         try {
           certificates.push(await parseCertificate(node.text));
         } catch {
@@ -508,9 +586,9 @@ ${pad}</${element.name}>`;
       }
     }
     return {
-      algorithm: attr(child(info, DS, "SignatureMethod"), "Algorithm") ?? "",
+      algorithm: attr(child(info, DS2, "SignatureMethod"), "Algorithm") ?? "",
       digest: attr(
-        child(child(info, DS, "Reference"), DS, "DigestMethod"),
+        child(child(info, DS2, "Reference"), DS2, "DigestMethod"),
         "Algorithm"
       ) ?? "",
       certificates,
@@ -765,7 +843,9 @@ ${pad}</${element.name}>`;
           ...a,
           value: this.#attribute(a.name, a.local, a.value)
         })),
-        children: element.children.map((c) => this.xml(c))
+        children: element.children.map((c) => this.xml(c)),
+        // The ordered copy holds the same text unmasked, and only signature checks need it.
+        content: []
       };
     }
     #attribute(name, local, value) {
@@ -775,13 +855,13 @@ ${pad}</${element.name}>`;
       return PLAIN_ATTRIBUTES.has(local) ? this.text(value) : this.value(value);
     }
     jwt(jwt) {
-      const walk = (object) => Object.fromEntries(
+      const walk2 = (object) => Object.fromEntries(
         Object.entries(object).map(([name, value]) => [
           name,
           this.#claim(name, value)
         ])
       );
-      return { header: walk(jwt.header), claims: walk(jwt.claims) };
+      return { header: walk2(jwt.header), claims: walk2(jwt.claims) };
     }
     #claim(name, value) {
       if (!PLAIN_CLAIMS.has(name)) {
@@ -926,7 +1006,9 @@ ${pad}</${element.name}>`;
     if (step.kind === "saml-request" || step.kind === "saml-response") {
       const name = step.kind === "saml-request" ? "SAMLRequest" : "SAMLResponse";
       try {
-        step.xml = event.decoded?.[name] ?? await decodeSamlParam(param(step, name) ?? "");
+        const copy = event.decoded?.[name];
+        if (copy !== void 0) step.copied = true;
+        step.xml = copy ?? await decodeSamlParam(param(step, name) ?? "");
         step.saml = await readSamlMessage(step.xml);
         if (step.saml.type !== "AuthnRequest" && step.saml.type !== "Response") {
           step.kind = "saml-logout";
@@ -1451,11 +1533,11 @@ ${pad}</${element.name}>`;
     const location = header(responseHeaders, "location");
     if (location)
       event.redirect = URL.canParse(location, raw.url) ? new URL(location, raw.url).href : location;
-    const name = messageName ?? eventParams(event).find(
+    const message3 = eventParams(event).find(
       (p) => p.name === "SAMLResponse" || p.name === "SAMLRequest"
-    )?.name;
-    if (name && typeof raw.saml === "string" && raw.saml !== "")
-      event.decoded = { [name]: raw.saml };
+    );
+    if (message3 && typeof raw.saml === "string" && raw.saml !== "" && !await isIntact([message3]))
+      event.decoded = { [message3.name]: raw.saml };
     return event;
   }
   async function importSamlTracer(raw) {
@@ -1516,96 +1598,96 @@ ${pad}</${element.name}>`;
 
   // examples/good-login.json
   var good_login_default = {
-    endedAt: 1798391736673,
+    endedAt: 1798470346868,
     events: [
       {
         seq: 1,
-        t: 1798391735853,
+        t: 1798470346012,
         method: "GET",
-        url: "http://app.localhost:18500/saml/login?case=MASKED-13183c1a",
+        url: "http://app.localhost:18500/saml/login?case=MASKED-35787bd5",
         type: "page",
         params: [],
         otherFields: [],
         status: 302,
-        serverDate: 1798391735e3,
-        respondedAt: 1798391735857,
-        redirect: "http://idp.localhost:18501/sso?SAMLRequest=MASKED-a041d97b&RelayState=MASKED-053c3e65"
+        serverDate: 1798470346e3,
+        respondedAt: 1798470346017,
+        redirect: "http://idp.localhost:18501/sso?SAMLRequest=MASKED-f895a8ac&RelayState=MASKED-7cf42d96"
       },
       {
         seq: 2,
-        t: 1798391735859,
+        t: 1798470346020,
         method: "GET",
-        url: "http://idp.localhost:18501/sso?SAMLRequest=MASKED-a041d97b&RelayState=MASKED-053c3e65",
+        url: "http://idp.localhost:18501/sso?SAMLRequest=MASKED-f895a8ac&RelayState=MASKED-7cf42d96",
         type: "page",
         params: [],
         otherFields: [],
         status: 200,
-        serverDate: 1798391735e3,
-        respondedAt: 1798391735881,
+        serverDate: 1798470346e3,
+        respondedAt: 1798470346023,
         decoded: {
-          SAMLRequest: '<samlp:AuthnRequest xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="_req1798391735854" Version="2.0" IssueInstant="2026-12-27T17:15:35.854Z" Destination="http://idp.localhost:18501/sso" ProtocolBinding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST" AssertionConsumerServiceURL="http://app.localhost:18500/saml/acs">\n  <saml:Issuer>http://app.localhost:18500/metadata</saml:Issuer>\n  <samlp:NameIDPolicy Format="urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress" AllowCreate="true"/>\n</samlp:AuthnRequest>'
+          SAMLRequest: '<samlp:AuthnRequest xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="_req1798470346012" Version="2.0" IssueInstant="2026-12-28T15:05:46.012Z" Destination="http://idp.localhost:18501/sso" ProtocolBinding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST" AssertionConsumerServiceURL="http://app.localhost:18500/saml/acs">\n  <saml:Issuer>http://app.localhost:18500/metadata</saml:Issuer>\n  <samlp:NameIDPolicy Format="urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress" AllowCreate="true"/>\n</samlp:AuthnRequest>'
         }
       },
       {
         seq: 3,
-        t: 1798391736033,
+        t: 1798470346167,
         method: "POST",
         url: "http://idp.localhost:18501/login",
         type: "page",
         params: [
           {
             name: "RelayState",
-            value: "MASKED-053c3e65"
+            value: "MASKED-7cf42d96"
           }
         ],
         otherFields: ["asked", "password", "username"],
         status: 200,
-        serverDate: 1798391736e3,
-        respondedAt: 1798391736041
+        serverDate: 1798470346e3,
+        respondedAt: 1798470346247
       },
       {
         seq: 4,
-        t: 1798391736103,
+        t: 1798470346285,
         method: "POST",
         url: "http://app.localhost:18500/saml/acs",
         type: "page",
         params: [
           {
             name: "RelayState",
-            value: "MASKED-053c3e65"
+            value: "MASKED-7cf42d96"
           },
           {
             name: "SAMLResponse",
-            value: "MASKED-3df27322"
+            value: "MASKED-2e0ad1f6"
           }
         ],
         otherFields: [],
         status: 302,
-        serverDate: 1798391736e3,
-        respondedAt: 1798391736113,
+        serverDate: 1798470346e3,
+        respondedAt: 1798470346295,
         redirect: "http://app.localhost:18500/home",
         decoded: {
-          SAMLResponse: '<samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="_response1" Version="2.0" IssueInstant="2026-12-27T17:15:36.038Z" Destination="http://app.localhost:18500/saml/acs" InResponseTo="_req1798391735854">\n  <saml:Issuer>http://idp.localhost:18501/metadata</saml:Issuer>\n  <samlp:Status>\n    <samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/>\n  </samlp:Status>\n  <saml:Assertion ID="_assertion1" Version="2.0" IssueInstant="2026-12-27T17:15:36.038Z">\n    <saml:Issuer>http://idp.localhost:18501/metadata</saml:Issuer>\n    <ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#">\n      <ds:SignedInfo>\n        <ds:CanonicalizationMethod Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"/>\n        <ds:SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"/>\n        <ds:Reference URI="#_assertion1">\n          <ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/>\n          <ds:DigestValue>MASKED-07587ec6</ds:DigestValue>\n        </ds:Reference>\n      </ds:SignedInfo>\n      <ds:SignatureValue>MASKED-61b4f0f1</ds:SignatureValue>\n      <ds:KeyInfo>\n        <ds:X509Data>\n          <ds:X509Certificate>MIIDUzCCAjugAwIBAgIUJCFqwXHtCRdC29eJP06ICXGBUXIwDQYJKoZIhvcNAQELBQAwOTERMA8GA1UECgwIRmFrZSBJZFAxJDAiBgNVBAMMG2xvZ2luLmlkcC50ZXN0IHNpZ25pbmcgMjAyNjAeFw0yNjAxMDEwMDAwMDBaFw00NjAxMDEwMDAwMDBaMDkxETAPBgNVBAoMCEZha2UgSWRQMSQwIgYDVQQDDBtsb2dpbi5pZHAudGVzdCBzaWduaW5nIDIwMjYwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQDTwi4Q8ra7eTeNwaw6HOdJ4ufj7OJuVRQ0+SIatzn3e0oPihC/TZEYLcUDbrbONI4PU5hrKw7WKFdhuVC/6LFmYqfg0JLkzuIyLvuWQ6rRsajXdYXUKTelm4u00doy0zfIJjAFK/PtpWWlnYfc2qlAHTkWeA+b0DHAljJDq42U2MQFreA0XOr0+n+VzQfokG//gnolNKHPJqUMUu/hcl0fk269WuIHJxvyl64iUnoNXAwbXce/gNA11+rcxvPuP2QdCpNkKtH5/7uYYcl9rxsJQGyHU/m0tlyUno0hUYjzri9Y4onPxybyAO4qC2tm/I16npgFheHfXrKTe5rAGIsjAgMBAAGjUzBRMB0GA1UdDgQWBBRlpGKcJ5FKZAcnRuMax7vnN6D6FTAfBgNVHSMEGDAWgBRlpGKcJ5FKZAcnRuMax7vnN6D6FTAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3DQEBCwUAA4IBAQCQXPcr7ycq7B5BOulbb8NKtBvF/EFIVhwX3SZMyahxOO+Hn1w3xM9jsUMqveJk+YPhFgik3PJMwG1JdepXBPHZTW0SU1FJTWGItXFzgPLYCbVZVGQVNjuxUT4i2s7i7npdvqG7ZOMQxdhtaejZQTsFhjIA3G5l5CjSsyjzB1VfvkCAAOlzvJ+L+mQdd/nB3UzsaXgkhRhcNc9B0MMSUpzOgnb3B+IMA56E6mIXBXAtgqp36EhPMTa3UI9B5k6Ds9lqWoGFnvFF/5waUY5K5h0EAyT+j0EVx5JlHvDVUcDntK6JsOMUCd2V397NSUCOmMO3bp2thjG9K8Cq+ELfT3F/</ds:X509Certificate>\n        </ds:X509Data>\n      </ds:KeyInfo>\n    </ds:Signature>\n    <saml:Subject>\n      <saml:NameID Format="urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress">MASKED-5f4daba7</saml:NameID>\n      <saml:SubjectConfirmation Method="urn:oasis:names:tc:SAML:2.0:cm:bearer">\n        <saml:SubjectConfirmationData NotOnOrAfter="2026-12-27T17:20:36.038Z" Recipient="http://app.localhost:18500/saml/acs" InResponseTo="_req1798391735854"/>\n      </saml:SubjectConfirmation>\n    </saml:Subject>\n    <saml:Conditions NotBefore="2026-12-27T17:15:06.038Z" NotOnOrAfter="2026-12-27T17:20:36.038Z">\n      <saml:AudienceRestriction>\n        <saml:Audience>http://app.localhost:18500/metadata</saml:Audience>\n      </saml:AudienceRestriction>\n    </saml:Conditions>\n    <saml:AuthnStatement AuthnInstant="2026-12-27T17:15:36.038Z" SessionIndex="MASKED-1de91a54">\n      <saml:AuthnContext>\n        <saml:AuthnContextClassRef>urn:oasis:names:tc:SAML:2.0:ac:classes:PasswordProtectedTransport</saml:AuthnContextClassRef>\n      </saml:AuthnContext>\n    </saml:AuthnStatement>\n    <saml:AttributeStatement>\n      <saml:Attribute Name="department">\n        <saml:AttributeValue>MASKED-f9f145e1</saml:AttributeValue>\n      </saml:Attribute>\n    </saml:AttributeStatement>\n  </saml:Assertion>\n</samlp:Response>'
+          SAMLResponse: '<samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="_response1" Version="2.0" IssueInstant="2026-12-28T15:05:46.169Z" Destination="http://app.localhost:18500/saml/acs" InResponseTo="_req1798470346012">\n  <saml:Issuer>http://idp.localhost:18501/metadata</saml:Issuer>\n  <samlp:Status>\n    <samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/>\n  </samlp:Status>\n  <saml:Assertion ID="_assertion1" Version="2.0" IssueInstant="2026-12-28T15:05:46.169Z">\n    <saml:Issuer>http://idp.localhost:18501/metadata</saml:Issuer>\n    <ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#">\n      <ds:SignedInfo>\n        <ds:CanonicalizationMethod Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"/>\n        <ds:SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"/>\n        <ds:Reference URI="#_assertion1">\n          <ds:Transforms>\n            <ds:Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"/>\n            <ds:Transform Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"/>\n          </ds:Transforms>\n          <ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/>\n          <ds:DigestValue>MASKED-e96fc8fd</ds:DigestValue>\n        </ds:Reference>\n      </ds:SignedInfo>\n      <ds:SignatureValue>MASKED-12e3e4d4</ds:SignatureValue>\n      <ds:KeyInfo>\n        <ds:X509Data>\n          <ds:X509Certificate>MIIDAzCCAeugAwIBAgIBATANBgkqhkiG9w0BAQsFADBDMRswGQYDVQQKDBJGYWtlIElkUCBURVNUIE9OTFkxJDAiBgNVBAMMG2xvZ2luLmlkcC50ZXN0IHNpZ25pbmcgMjAyNjAiGA8yMDI2MDEwMTAwMDAwMFoYDzIwNDYwMTAxMDAwMDAwWjBDMRswGQYDVQQKDBJGYWtlIElkUCBURVNUIE9OTFkxJDAiBgNVBAMMG2xvZ2luLmlkcC50ZXN0IHNpZ25pbmcgMjAyNjCCASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBALH+1IKFqj1F0NS6ESQldrv1MeVwf+IP/qWwb8PHLXFzuFp4wqD918ow3nsOg1wwfos0TdoJbiV8Yw3woEuDvh7XKYlWgDzsHxQWieYuYjWWvfEMgEwenvPUDKOZH0zwDy82CAxRarGAFv4Yn3BEyfvh7ljhioTEXXSVeWknToYBt7m9cZ2MwtCCgP7Yjk5hIRFYQbMSFAm1RBYyvWmbYOZZTZqjQaus5BYg5SOzLlFm0guXl9uEOYNWvtp+Je25wUgQa3HXg/WCeGOPESRXRO99ilQv+A8XKb1E6Glav6tsjQWEVJIWIOK6XwfeXpKBqi00iUOxJyJcEHTN5BqHcoUCAwEAATANBgkqhkiG9w0BAQsFAAOCAQEALfthBGc2/FF2nfXnxeahZwMyUe/PHLy/m0Ria+zdr5LnNQyn17B96RkaxRqsfawoN4wE/9/ZqTyFTqsab/RsKznvSL/Glkqh1ju8fAoZrbBiYQMLddAYpdw1Iw60REzLgRPJpwksFKE17FHFTKi0nhGSbs5AUHUVrKeUNAx5sJSgps6vaVyPmnt0srpQr+k821T2+bGJqYhLvIUWVr9YVf96R2+ymcTVGNxpeBPLvrCaS/m6L1DPcKgbG9qELGGLmJbcaZ/QcPeQReotT0zAKaK07k05jYFOgFmzDJ1CzDSKXGAdaDTJRKkcN6R9jWE0DNLEWjnb27ZTUfyJuVlSCA==</ds:X509Certificate>\n        </ds:X509Data>\n      </ds:KeyInfo>\n    </ds:Signature>\n    <saml:Subject>\n      <saml:NameID Format="urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress">MASKED-dc58404c</saml:NameID>\n      <saml:SubjectConfirmation Method="urn:oasis:names:tc:SAML:2.0:cm:bearer">\n        <saml:SubjectConfirmationData NotOnOrAfter="2026-12-28T15:10:46.169Z" Recipient="http://app.localhost:18500/saml/acs" InResponseTo="_req1798470346012"/>\n      </saml:SubjectConfirmation>\n    </saml:Subject>\n    <saml:Conditions NotBefore="2026-12-28T15:05:16.169Z" NotOnOrAfter="2026-12-28T15:10:46.169Z">\n      <saml:AudienceRestriction>\n        <saml:Audience>http://app.localhost:18500/metadata</saml:Audience>\n      </saml:AudienceRestriction>\n    </saml:Conditions>\n    <saml:AuthnStatement AuthnInstant="2026-12-28T15:05:46.169Z" SessionIndex="MASKED-bf1f7e16">\n      <saml:AuthnContext>\n        <saml:AuthnContextClassRef>urn:oasis:names:tc:SAML:2.0:ac:classes:PasswordProtectedTransport</saml:AuthnContextClassRef>\n      </saml:AuthnContext>\n    </saml:AuthnStatement>\n    <saml:AttributeStatement>\n      <saml:Attribute Name="department">\n        <saml:AttributeValue>MASKED-4a768fcf</saml:AttributeValue>\n      </saml:Attribute>\n    </saml:AttributeStatement>\n  </saml:Assertion>\n</samlp:Response>'
         }
       },
       {
         seq: 5,
-        t: 1798391736116,
+        t: 1798470346297,
         method: "GET",
         url: "http://app.localhost:18500/home",
         type: "page",
         params: [],
         otherFields: [],
         status: 200,
-        serverDate: 1798391736e3,
-        respondedAt: 1798391736121
+        serverDate: 1798470346e3,
+        respondedAt: 1798470346304
       }
     ],
     format: "ssotrail-trace",
-    id: "9ffbc58e-7212-4f8f-8118-1f6a9a347709",
+    id: "43bc9432-9a51-4f61-b2d5-8c0458c6b648",
     masked: true,
     name: "Login at app.localhost:18500",
-    startedAt: 1798391735342,
+    startedAt: 1798470345493,
     truncated: false,
     version: 1,
     findings: [
@@ -1662,7 +1744,14 @@ ${pad}</${element.name}>`;
         id: "saml-signature",
         severity: "ok",
         title: "The response carries a signature",
-        detail: "Signed: assertion. ssotrail does not verify the signature itself.",
+        detail: "Signed: assertion.",
+        events: [4]
+      },
+      {
+        id: "saml-signature-check",
+        severity: "ok",
+        title: "The signature on the assertion is valid",
+        detail: "The content is unchanged since it was signed, and the signature fits the certificate in the message: O=Fake IdP TEST ONLY, CN=login.idp.test signing 2026 (SHA-256 f81f3829af3ac408...). Anyone can put a certificate in a message, so this does not show who signed it. Paste the certificate your app trusts to check that too.",
         events: [4]
       },
       {
@@ -1677,83 +1766,83 @@ ${pad}</${element.name}>`;
 
   // examples/wrong-audience.json
   var wrong_audience_default = {
-    endedAt: 1798391738753,
+    endedAt: 1798470349001,
     events: [
       {
         seq: 1,
-        t: 1798391737914,
+        t: 1798470348270,
         method: "GET",
-        url: "http://app.localhost:18500/saml/login?case=MASKED-21803797",
+        url: "http://app.localhost:18500/saml/login?case=MASKED-1149bbb7",
         type: "page",
         params: [],
         otherFields: [],
         status: 302,
-        serverDate: 1798391737e3,
-        respondedAt: 1798391737924,
-        redirect: "http://idp.localhost:18501/sso?SAMLRequest=MASKED-6e91e4b6&RelayState=MASKED-21810af0"
+        serverDate: 1798470348e3,
+        respondedAt: 1798470348273,
+        redirect: "http://idp.localhost:18501/sso?SAMLRequest=MASKED-adc6d7e3&RelayState=MASKED-3a928d13"
       },
       {
         seq: 2,
-        t: 1798391737927,
+        t: 1798470348274,
         method: "GET",
-        url: "http://idp.localhost:18501/sso?SAMLRequest=MASKED-6e91e4b6&RelayState=MASKED-21810af0",
+        url: "http://idp.localhost:18501/sso?SAMLRequest=MASKED-adc6d7e3&RelayState=MASKED-3a928d13",
         type: "page",
         params: [],
         otherFields: [],
         status: 200,
-        serverDate: 1798391737e3,
-        respondedAt: 1798391737933,
+        serverDate: 1798470348e3,
+        respondedAt: 1798470348277,
         decoded: {
-          SAMLRequest: '<samlp:AuthnRequest xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="_req1798391737916" Version="2.0" IssueInstant="2026-12-27T17:15:37.916Z" Destination="http://idp.localhost:18501/sso" ProtocolBinding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST" AssertionConsumerServiceURL="http://app.localhost:18500/saml/acs">\n  <saml:Issuer>http://app.localhost:18500/metadata</saml:Issuer>\n  <samlp:NameIDPolicy Format="urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress" AllowCreate="true"/>\n</samlp:AuthnRequest>'
+          SAMLRequest: '<samlp:AuthnRequest xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="_req1798470348270" Version="2.0" IssueInstant="2026-12-28T15:05:48.270Z" Destination="http://idp.localhost:18501/sso" ProtocolBinding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST" AssertionConsumerServiceURL="http://app.localhost:18500/saml/acs">\n  <saml:Issuer>http://app.localhost:18500/metadata</saml:Issuer>\n  <samlp:NameIDPolicy Format="urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress" AllowCreate="true"/>\n</samlp:AuthnRequest>'
         }
       },
       {
         seq: 3,
-        t: 1798391738130,
+        t: 1798470348400,
         method: "POST",
         url: "http://idp.localhost:18501/login",
         type: "page",
         params: [
           {
             name: "RelayState",
-            value: "MASKED-21810af0"
+            value: "MASKED-3a928d13"
           }
         ],
         otherFields: ["asked", "password", "username"],
         status: 200,
-        serverDate: 1798391738e3,
-        respondedAt: 1798391738134
+        serverDate: 1798470348e3,
+        respondedAt: 1798470348404
       },
       {
         seq: 4,
-        t: 1798391738190,
+        t: 1798470348439,
         method: "POST",
         url: "http://app.localhost:18500/saml/acs",
         type: "page",
         params: [
           {
             name: "RelayState",
-            value: "MASKED-21810af0"
+            value: "MASKED-3a928d13"
           },
           {
             name: "SAMLResponse",
-            value: "MASKED-822d2678"
+            value: "MASKED-d3b35d80"
           }
         ],
         otherFields: [],
         status: 403,
-        serverDate: 1798391738e3,
-        respondedAt: 1798391738198,
+        serverDate: 1798470348e3,
+        respondedAt: 1798470348456,
         decoded: {
-          SAMLResponse: '<samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="_response1" Version="2.0" IssueInstant="2026-12-27T17:15:38.131Z" Destination="http://app.localhost:18500/saml/acs" InResponseTo="_req1798391737916">\n  <saml:Issuer>http://idp.localhost:18501/metadata</saml:Issuer>\n  <samlp:Status>\n    <samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/>\n  </samlp:Status>\n  <saml:Assertion ID="_assertion1" Version="2.0" IssueInstant="2026-12-27T17:15:38.131Z">\n    <saml:Issuer>http://idp.localhost:18501/metadata</saml:Issuer>\n    <ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#">\n      <ds:SignedInfo>\n        <ds:CanonicalizationMethod Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"/>\n        <ds:SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"/>\n        <ds:Reference URI="#_assertion1">\n          <ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/>\n          <ds:DigestValue>MASKED-6047e7c8</ds:DigestValue>\n        </ds:Reference>\n      </ds:SignedInfo>\n      <ds:SignatureValue>MASKED-fa8ab54f</ds:SignatureValue>\n      <ds:KeyInfo>\n        <ds:X509Data>\n          <ds:X509Certificate>MIIDUzCCAjugAwIBAgIUJCFqwXHtCRdC29eJP06ICXGBUXIwDQYJKoZIhvcNAQELBQAwOTERMA8GA1UECgwIRmFrZSBJZFAxJDAiBgNVBAMMG2xvZ2luLmlkcC50ZXN0IHNpZ25pbmcgMjAyNjAeFw0yNjAxMDEwMDAwMDBaFw00NjAxMDEwMDAwMDBaMDkxETAPBgNVBAoMCEZha2UgSWRQMSQwIgYDVQQDDBtsb2dpbi5pZHAudGVzdCBzaWduaW5nIDIwMjYwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQDTwi4Q8ra7eTeNwaw6HOdJ4ufj7OJuVRQ0+SIatzn3e0oPihC/TZEYLcUDbrbONI4PU5hrKw7WKFdhuVC/6LFmYqfg0JLkzuIyLvuWQ6rRsajXdYXUKTelm4u00doy0zfIJjAFK/PtpWWlnYfc2qlAHTkWeA+b0DHAljJDq42U2MQFreA0XOr0+n+VzQfokG//gnolNKHPJqUMUu/hcl0fk269WuIHJxvyl64iUnoNXAwbXce/gNA11+rcxvPuP2QdCpNkKtH5/7uYYcl9rxsJQGyHU/m0tlyUno0hUYjzri9Y4onPxybyAO4qC2tm/I16npgFheHfXrKTe5rAGIsjAgMBAAGjUzBRMB0GA1UdDgQWBBRlpGKcJ5FKZAcnRuMax7vnN6D6FTAfBgNVHSMEGDAWgBRlpGKcJ5FKZAcnRuMax7vnN6D6FTAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3DQEBCwUAA4IBAQCQXPcr7ycq7B5BOulbb8NKtBvF/EFIVhwX3SZMyahxOO+Hn1w3xM9jsUMqveJk+YPhFgik3PJMwG1JdepXBPHZTW0SU1FJTWGItXFzgPLYCbVZVGQVNjuxUT4i2s7i7npdvqG7ZOMQxdhtaejZQTsFhjIA3G5l5CjSsyjzB1VfvkCAAOlzvJ+L+mQdd/nB3UzsaXgkhRhcNc9B0MMSUpzOgnb3B+IMA56E6mIXBXAtgqp36EhPMTa3UI9B5k6Ds9lqWoGFnvFF/5waUY5K5h0EAyT+j0EVx5JlHvDVUcDntK6JsOMUCd2V397NSUCOmMO3bp2thjG9K8Cq+ELfT3F/</ds:X509Certificate>\n        </ds:X509Data>\n      </ds:KeyInfo>\n    </ds:Signature>\n    <saml:Subject>\n      <saml:NameID Format="urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress">MASKED-b9ea9f7e</saml:NameID>\n      <saml:SubjectConfirmation Method="urn:oasis:names:tc:SAML:2.0:cm:bearer">\n        <saml:SubjectConfirmationData NotOnOrAfter="2026-12-27T17:20:38.131Z" Recipient="http://app.localhost:18500/saml/acs" InResponseTo="_req1798391737916"/>\n      </saml:SubjectConfirmation>\n    </saml:Subject>\n    <saml:Conditions NotBefore="2026-12-27T17:15:08.131Z" NotOnOrAfter="2026-12-27T17:20:38.131Z">\n      <saml:AudienceRestriction>\n        <saml:Audience>http://app.localhost:18500/metadata/</saml:Audience>\n      </saml:AudienceRestriction>\n    </saml:Conditions>\n    <saml:AuthnStatement AuthnInstant="2026-12-27T17:15:38.131Z" SessionIndex="MASKED-2e071f10">\n      <saml:AuthnContext>\n        <saml:AuthnContextClassRef>urn:oasis:names:tc:SAML:2.0:ac:classes:PasswordProtectedTransport</saml:AuthnContextClassRef>\n      </saml:AuthnContext>\n    </saml:AuthnStatement>\n    <saml:AttributeStatement>\n      <saml:Attribute Name="department">\n        <saml:AttributeValue>MASKED-217c15b8</saml:AttributeValue>\n      </saml:Attribute>\n    </saml:AttributeStatement>\n  </saml:Assertion>\n</samlp:Response>'
+          SAMLResponse: '<samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="_response1" Version="2.0" IssueInstant="2026-12-28T15:05:48.399Z" Destination="http://app.localhost:18500/saml/acs" InResponseTo="_req1798470348270">\n  <saml:Issuer>http://idp.localhost:18501/metadata</saml:Issuer>\n  <samlp:Status>\n    <samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/>\n  </samlp:Status>\n  <saml:Assertion ID="_assertion1" Version="2.0" IssueInstant="2026-12-28T15:05:48.399Z">\n    <saml:Issuer>http://idp.localhost:18501/metadata</saml:Issuer>\n    <ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#">\n      <ds:SignedInfo>\n        <ds:CanonicalizationMethod Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"/>\n        <ds:SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"/>\n        <ds:Reference URI="#_assertion1">\n          <ds:Transforms>\n            <ds:Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"/>\n            <ds:Transform Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"/>\n          </ds:Transforms>\n          <ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/>\n          <ds:DigestValue>MASKED-653cb0af</ds:DigestValue>\n        </ds:Reference>\n      </ds:SignedInfo>\n      <ds:SignatureValue>MASKED-fc839436</ds:SignatureValue>\n      <ds:KeyInfo>\n        <ds:X509Data>\n          <ds:X509Certificate>MIIDAzCCAeugAwIBAgIBATANBgkqhkiG9w0BAQsFADBDMRswGQYDVQQKDBJGYWtlIElkUCBURVNUIE9OTFkxJDAiBgNVBAMMG2xvZ2luLmlkcC50ZXN0IHNpZ25pbmcgMjAyNjAiGA8yMDI2MDEwMTAwMDAwMFoYDzIwNDYwMTAxMDAwMDAwWjBDMRswGQYDVQQKDBJGYWtlIElkUCBURVNUIE9OTFkxJDAiBgNVBAMMG2xvZ2luLmlkcC50ZXN0IHNpZ25pbmcgMjAyNjCCASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBALH+1IKFqj1F0NS6ESQldrv1MeVwf+IP/qWwb8PHLXFzuFp4wqD918ow3nsOg1wwfos0TdoJbiV8Yw3woEuDvh7XKYlWgDzsHxQWieYuYjWWvfEMgEwenvPUDKOZH0zwDy82CAxRarGAFv4Yn3BEyfvh7ljhioTEXXSVeWknToYBt7m9cZ2MwtCCgP7Yjk5hIRFYQbMSFAm1RBYyvWmbYOZZTZqjQaus5BYg5SOzLlFm0guXl9uEOYNWvtp+Je25wUgQa3HXg/WCeGOPESRXRO99ilQv+A8XKb1E6Glav6tsjQWEVJIWIOK6XwfeXpKBqi00iUOxJyJcEHTN5BqHcoUCAwEAATANBgkqhkiG9w0BAQsFAAOCAQEALfthBGc2/FF2nfXnxeahZwMyUe/PHLy/m0Ria+zdr5LnNQyn17B96RkaxRqsfawoN4wE/9/ZqTyFTqsab/RsKznvSL/Glkqh1ju8fAoZrbBiYQMLddAYpdw1Iw60REzLgRPJpwksFKE17FHFTKi0nhGSbs5AUHUVrKeUNAx5sJSgps6vaVyPmnt0srpQr+k821T2+bGJqYhLvIUWVr9YVf96R2+ymcTVGNxpeBPLvrCaS/m6L1DPcKgbG9qELGGLmJbcaZ/QcPeQReotT0zAKaK07k05jYFOgFmzDJ1CzDSKXGAdaDTJRKkcN6R9jWE0DNLEWjnb27ZTUfyJuVlSCA==</ds:X509Certificate>\n        </ds:X509Data>\n      </ds:KeyInfo>\n    </ds:Signature>\n    <saml:Subject>\n      <saml:NameID Format="urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress">MASKED-b7455b47</saml:NameID>\n      <saml:SubjectConfirmation Method="urn:oasis:names:tc:SAML:2.0:cm:bearer">\n        <saml:SubjectConfirmationData NotOnOrAfter="2026-12-28T15:10:48.399Z" Recipient="http://app.localhost:18500/saml/acs" InResponseTo="_req1798470348270"/>\n      </saml:SubjectConfirmation>\n    </saml:Subject>\n    <saml:Conditions NotBefore="2026-12-28T15:05:18.399Z" NotOnOrAfter="2026-12-28T15:10:48.399Z">\n      <saml:AudienceRestriction>\n        <saml:Audience>http://app.localhost:18500/metadata/</saml:Audience>\n      </saml:AudienceRestriction>\n    </saml:Conditions>\n    <saml:AuthnStatement AuthnInstant="2026-12-28T15:05:48.399Z" SessionIndex="MASKED-aa37951a">\n      <saml:AuthnContext>\n        <saml:AuthnContextClassRef>urn:oasis:names:tc:SAML:2.0:ac:classes:PasswordProtectedTransport</saml:AuthnContextClassRef>\n      </saml:AuthnContext>\n    </saml:AuthnStatement>\n    <saml:AttributeStatement>\n      <saml:Attribute Name="department">\n        <saml:AttributeValue>MASKED-d774acd4</saml:AttributeValue>\n      </saml:Attribute>\n    </saml:AttributeStatement>\n  </saml:Assertion>\n</samlp:Response>'
         }
       }
     ],
     format: "ssotrail-trace",
-    id: "61dbf4de-5776-44cf-aa10-79d80cf52fbc",
+    id: "369509f9-bce7-486a-a3bc-1e221b7db60d",
     masked: true,
     name: "Login at app.localhost:18500",
-    startedAt: 1798391737401,
+    startedAt: 1798470347766,
     truncated: false,
     version: 1,
     findings: [
@@ -1817,7 +1906,14 @@ ${pad}</${element.name}>`;
         id: "saml-signature",
         severity: "ok",
         title: "The response carries a signature",
-        detail: "Signed: assertion. ssotrail does not verify the signature itself.",
+        detail: "Signed: assertion.",
+        events: [4]
+      },
+      {
+        id: "saml-signature-check",
+        severity: "ok",
+        title: "The signature on the assertion is valid",
+        detail: "The content is unchanged since it was signed, and the signature fits the certificate in the message: O=Fake IdP TEST ONLY, CN=login.idp.test signing 2026 (SHA-256 f81f3829af3ac408...). Anyone can put a certificate in a message, so this does not show who signed it. Paste the certificate your app trusts to check that too.",
         events: [4]
       },
       {
@@ -1834,6 +1930,323 @@ ${pad}</${element.name}>`;
   var SAMPLE_BAD = wrong_audience_default;
   var SAMPLE_GOOD = good_login_default;
 
+  // src/core/c14n.ts
+  var CanonicalError = class extends Error {
+  };
+  function byCodePoint(a, b) {
+    const left = Array.from(a);
+    const right = Array.from(b);
+    for (let i = 0; i < Math.min(left.length, right.length); i++) {
+      const difference = (left[i]?.codePointAt(0) ?? 0) - (right[i]?.codePointAt(0) ?? 0);
+      if (difference !== 0) return difference;
+    }
+    return left.length - right.length;
+  }
+  var TEXT = {
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    "\r": "&#xD;"
+  };
+  var ATTRIBUTE = {
+    "&": "&amp;",
+    "<": "&lt;",
+    '"': "&quot;",
+    "	": "&#x9;",
+    "\n": "&#xA;",
+    "\r": "&#xD;"
+  };
+  var escapeText = (text2) => text2.replace(/[&<>\r]/g, (c) => TEXT[c] ?? c);
+  var escapeAttribute = (text2) => text2.replace(/[&<"\t\n\r]/g, (c) => ATTRIBUTE[c] ?? c);
+  function prefixOf(name) {
+    const colon = name.indexOf(":");
+    return colon === -1 ? "" : name.slice(0, colon);
+  }
+  var isDeclaration = (name) => name === "xmlns" || name.startsWith("xmlns:");
+  var XML_NAMESPACE = "http://www.w3.org/XML/1998/namespace";
+  function namespaceOf(element, prefix) {
+    if (prefix === "xml") return XML_NAMESPACE;
+    const uri = element.scope[prefix];
+    if (!uri && prefix !== "")
+      throw new CanonicalError(`the prefix ${prefix} has no namespace`);
+    return uri ?? "";
+  }
+  function canonicalize(apex, { inclusive = [], comments = false, without } = {}) {
+    const listed = inclusive.map((p) => p === "#default" ? "" : p);
+    let out = "";
+    const write = (element, written) => {
+      const attributes = element.attributes.filter((a) => !isDeclaration(a.name));
+      const used = /* @__PURE__ */ new Set([
+        prefixOf(element.name),
+        ...attributes.map((a) => prefixOf(a.name)).filter((p) => p !== ""),
+        ...listed.filter((p) => element.scope[p] !== void 0)
+      ]);
+      used.delete("xml");
+      const now = new Map(written);
+      out += `<${element.name}`;
+      for (const prefix of [...used].sort(byCodePoint)) {
+        const uri = namespaceOf(element, prefix);
+        if ((written.get(prefix) ?? "") === uri) continue;
+        now.set(prefix, uri);
+        out += ` xmlns${prefix === "" ? "" : `:${prefix}`}="${escapeAttribute(uri)}"`;
+      }
+      const sorted = attributes.map((a) => ({
+        ...a,
+        ns: a.name.includes(":") ? namespaceOf(element, prefixOf(a.name)) : ""
+      })).sort((a, b) => byCodePoint(a.ns, b.ns) || byCodePoint(a.local, b.local));
+      for (const a of sorted) out += ` ${a.name}="${escapeAttribute(a.value)}"`;
+      out += ">";
+      for (const node of element.content) {
+        if (typeof node === "string") out += escapeText(node);
+        else if ("comment" in node) {
+          if (comments) out += `<!--${node.comment}-->`;
+        } else if ("instruction" in node) {
+          out += `<?${node.instruction}${node.data === "" ? "" : ` ${node.data}`}?>`;
+        } else if (node !== without) write(node, now);
+      }
+      out += `</${element.name}>`;
+    };
+    write(apex, /* @__PURE__ */ new Map());
+    return out;
+  }
+
+  // src/core/signature.ts
+  var DS3 = "http://www.w3.org/2000/09/xmldsig#";
+  var SAML2 = "urn:oasis:names:tc:SAML:2.0:assertion";
+  var EXCLUSIVE = "http://www.w3.org/2001/10/xml-exc-c14n#";
+  var ENVELOPED = `${DS3}enveloped-signature`;
+  var DIGESTS = {
+    "http://www.w3.org/2001/04/xmlenc#sha256": "SHA-256",
+    "http://www.w3.org/2001/04/xmldsig-more#sha384": "SHA-384",
+    "http://www.w3.org/2001/04/xmlenc#sha512": "SHA-512"
+  };
+  var MORE = "http://www.w3.org/2001/04/xmldsig-more#";
+  var METHODS = {
+    [`${MORE}rsa-sha256`]: { key: "RSA", hash: "SHA-256" },
+    [`${MORE}rsa-sha384`]: { key: "RSA", hash: "SHA-384" },
+    [`${MORE}rsa-sha512`]: { key: "RSA", hash: "SHA-512" },
+    [`${MORE}ecdsa-sha256`]: { key: "EC", hash: "SHA-256" }
+  };
+  var NotChecked = class extends Error {
+  };
+  function only(parent, local) {
+    const [found, second] = children(parent, DS3, local);
+    if (!found) throw new NotChecked(`the signature has no ${local}`);
+    if (second) throw new NotChecked(`the signature has more than one ${local}`);
+    return found;
+  }
+  function algorithmOf(element) {
+    return attr(element, "Algorithm") ?? "";
+  }
+  function named(uri) {
+    return uri === "" ? "(none given)" : uri;
+  }
+  function prefixList(element) {
+    const list2 = child(element, EXCLUSIVE, "InclusiveNamespaces");
+    return (attr(list2, "PrefixList") ?? "").split(/\s+/).filter(Boolean);
+  }
+  function canonical(...args) {
+    return new TextEncoder().encode(canonicalize(...args));
+  }
+  function decode(element) {
+    try {
+      return fromBase64(element.text);
+    } catch {
+      throw new NotChecked(`the ${element.local} is not base64`);
+    }
+  }
+  var ID_NAMES = /* @__PURE__ */ new Set(["ID", "Id", "id", "xml:id"]);
+  function walk(element, visit, path = []) {
+    visit(element, path);
+    for (const c of element.children) walk(c, visit, [...path, element]);
+  }
+  function findTarget(root, reference) {
+    const uri = attr(reference, "URI");
+    if (uri === void 0)
+      throw new NotChecked("the signature does not name the element it is for");
+    if (uri === "") return root;
+    if (!uri.startsWith("#") || uri.length === 1 || uri.startsWith("#xpointer("))
+      throw new NotChecked(`the reference ${uri} is not supported`);
+    const found = [];
+    walk(root, (element) => {
+      if (element.attributes.some(
+        (a) => ID_NAMES.has(a.name) && a.value === uri.slice(1)
+      ))
+        found.push(element);
+    });
+    const [target, second] = found;
+    if (!target)
+      throw new NotChecked(
+        "the element that the signature names is not in the message"
+      );
+    if (second)
+      throw new NotChecked(
+        "the signature names an ID that more than one element has, so apps can disagree about what was signed"
+      );
+    return target;
+  }
+  async function checkDigest(signature, reference, target) {
+    const method = algorithmOf(only(reference, "DigestMethod"));
+    const hash = DIGESTS[method];
+    if (!hash)
+      throw new NotChecked(
+        `the digest algorithm ${named(method)} is not supported`
+      );
+    const [list2, second] = children(reference, DS3, "Transforms");
+    const transforms = second ? [] : children(list2, DS3, "Transform");
+    const names = transforms.map(algorithmOf);
+    const strange = names.find((n) => n !== ENVELOPED && !isExclusive(n));
+    if (strange !== void 0)
+      throw new NotChecked(`the transform ${named(strange)} is not supported`);
+    const last = transforms.at(-1);
+    if (!last || !isExclusive(algorithmOf(last)))
+      throw new NotChecked(
+        "the signed content has no exclusive canonicalisation, and the inclusive kind is not supported"
+      );
+    if (names.length > 2 || names.length === 2 && names[0] !== ENVELOPED)
+      throw new NotChecked("this order of transforms is not supported");
+    const bytes = canonical(target, {
+      inclusive: prefixList(last),
+      without: names.length === 2 ? signature : void 0
+    });
+    const actual = new Uint8Array(await crypto.subtle.digest(hash, bytes));
+    const wanted = decode(only(reference, "DigestValue"));
+    return actual.length === wanted.length && actual.every((b, i) => b === wanted[i]);
+  }
+  function isExclusive(uri) {
+    return uri === EXCLUSIVE || uri === `${EXCLUSIVE}WithComments`;
+  }
+  async function verifyWith(certificate, method, value, data) {
+    const { type, spki } = certificate.publicKey;
+    if (typeof type === "object")
+      throw new NotChecked(`the key type ${type.unknown} is not supported`);
+    if (type === "RSA" !== (method.key === "RSA"))
+      throw new NotChecked(
+        `the certificate holds ${type === "RSA" ? "an RSA" : "an elliptic curve"} key, which does not go with the signature algorithm`
+      );
+    const algorithm2 = type === "RSA" ? { name: "RSASSA-PKCS1-v1_5", hash: method.hash } : { name: "ECDSA", namedCurve: type, hash: method.hash };
+    let key2;
+    try {
+      key2 = await crypto.subtle.importKey("spki", spki, algorithm2, false, [
+        "verify"
+      ]);
+    } catch {
+      throw new NotChecked("the browser cannot use the key in the certificate");
+    }
+    return crypto.subtle.verify(algorithm2, key2, value, data);
+  }
+  async function checkValue(signature, info, expected2) {
+    const method = algorithmOf(only(info, "SignatureMethod"));
+    const supported = METHODS[method];
+    if (!supported)
+      throw new NotChecked(
+        `the signature algorithm ${named(method)} is not supported`
+      );
+    const canonicalization = only(info, "CanonicalizationMethod");
+    const form = algorithmOf(canonicalization);
+    if (!isExclusive(form))
+      throw new NotChecked(
+        `the canonicalisation ${named(form)} is not supported`
+      );
+    const data = canonical(info, {
+      inclusive: prefixList(canonicalization),
+      comments: form !== EXCLUSIVE
+    });
+    const value = decode(only(signature, "SignatureValue"));
+    const embedded = [];
+    for (const holder of children(
+      child(signature, DS3, "KeyInfo"),
+      DS3,
+      "X509Data"
+    ))
+      for (const node of children(holder, DS3, "X509Certificate"))
+        try {
+          embedded.push(await parseCertificate(node.text));
+        } catch {
+        }
+    if (embedded.length + expected2.length === 0)
+      throw new NotChecked(
+        "the message has no certificate to check it with. Paste the one your app trusts below"
+      );
+    let problem;
+    let tried = false;
+    for (const [index, certificate] of [...expected2, ...embedded].entries()) {
+      try {
+        const fits = await verifyWith(certificate, supported, value, data);
+        tried = true;
+        if (fits)
+          return {
+            value: true,
+            signer: certificate,
+            expected: index < expected2.length
+          };
+      } catch (error) {
+        problem = error;
+      }
+    }
+    if (!tried) throw problem;
+    return { value: false, expected: false };
+  }
+  async function checkSignature(root, signature, parent, expected2) {
+    const result = {
+      enveloped: false,
+      expected: false,
+      reasons: []
+    };
+    const attempt = async (part) => {
+      try {
+        await part();
+      } catch (error) {
+        if (error instanceof NotChecked) result.reasons.push(error.message);
+        else if (error instanceof CanonicalError)
+          result.reasons.push(`the XML is not well-formed, ${error.message}`);
+        else throw error;
+      }
+    };
+    await attempt(async () => {
+      const info = only(signature, "SignedInfo");
+      await attempt(async () => {
+        Object.assign(result, await checkValue(signature, info, expected2));
+      });
+      const reference = only(info, "Reference");
+      const target = findTarget(root, reference);
+      result.target = target;
+      result.enveloped = target === parent;
+      if (attr(reference, "URI") === "")
+        throw new NotChecked(
+          "the signature is for the whole document and not for an ID, which SAML does not allow"
+        );
+      result.digest = await checkDigest(signature, reference, target);
+    });
+    return result;
+  }
+  async function verifySignatures(root, expected2 = []) {
+    const signatures = [];
+    const assertions = [];
+    walk(root, (element, path) => {
+      if (element.ns === DS3 && element.local === "Signature")
+        signatures.push({ element, parent: path.at(-1) });
+      else if (element.ns === SAML2 && element.local === "Assertion" && !path.some((p) => p.ns === SAML2 && p.local === "Advice"))
+        assertions.push({ element, path });
+    });
+    const checks = [];
+    const covered = /* @__PURE__ */ new Set();
+    for (const { element, parent } of signatures) {
+      const check = await checkSignature(root, element, parent, expected2);
+      checks.push(check);
+      if (!check.target || !check.enveloped) continue;
+      for (const assertion of assertions) {
+        const chain = [...assertion.path, assertion.element];
+        if (chain.includes(check.target) && !chain.includes(element))
+          covered.add(assertion.element);
+      }
+    }
+    return {
+      checks,
+      uncovered: assertions.map((a) => a.element).filter((a) => !covered.has(a))
+    };
+  }
+
   // src/core/checks.ts
   var SKEW_LIMIT = 6e4;
   var SUCCESS = "urn:oasis:names:tc:SAML:2.0:status:Success";
@@ -1848,7 +2261,7 @@ ${pad}</${element.name}>`;
   async function runChecks(steps2, options) {
     const report = new Report();
     checkUnreadable(steps2, report);
-    checkSaml(steps2, report, options);
+    await checkSaml(steps2, report, options);
     await checkOidc(steps2, report, options.masker);
     if (!steps2.some((s) => s.kind !== "page")) {
       report.add(
@@ -1898,7 +2311,7 @@ ${pad}</${element.name}>`;
     const offset = serverDate + 500 - respondedAt;
     return Math.abs(offset) < 2e3 ? { now: t, offset: 0 } : { now: t + offset, offset };
   }
-  function checkSaml(steps2, report, options) {
+  async function checkSaml(steps2, report, options) {
     const requests = steps2.filter(
       (s) => s.kind === "saml-request" && s.saml !== void 0
     );
@@ -1928,9 +2341,9 @@ ${pad}</${element.name}>`;
       );
     }
     for (const response of responses)
-      checkResponse(response, requests, report, options);
+      await checkResponse(response, requests, report, options);
   }
-  function checkResponse(step, requests, report, { masker, expectedCertificates = [] }) {
+  async function checkResponse(step, requests, report, { masker, expectedCertificates = [] }) {
     const message3 = step.saml;
     if (!message3) return;
     const earlier = requests.filter((r) => r.event.seq <= step.event.seq);
@@ -2022,7 +2435,8 @@ ${pad}</${element.name}>`;
       checkTimes(step, assertion, report);
     }
     checkClocks(step, report);
-    if (success) checkSignatures(step, report, expectedCertificates, masker);
+    if (success)
+      await checkSignatures(step, report, expectedCertificates, masker);
     const status = step.event.status;
     if (status !== void 0 && status >= 400) {
       report.add(
@@ -2120,13 +2534,13 @@ ${pad}</${element.name}>`;
       );
       return;
     }
-    const named = assertion.audiences.map(url).join(", ");
+    const named2 = assertion.audiences.map(url).join(", ");
     if (entityId === void 0) {
       report.add(
         "info",
         "saml-audience",
         "Check the audience by hand",
-        `The assertion is for ${named}. Without the app's request there is nothing to compare it with. It must equal the entity ID of the app.`,
+        `The assertion is for ${named2}. Without the app's request there is nothing to compare it with. It must equal the entity ID of the app.`,
         step
       );
     } else if (assertion.audiences.includes(entityId)) {
@@ -2134,7 +2548,7 @@ ${pad}</${element.name}>`;
         "ok",
         "saml-audience",
         "The audience is the app",
-        `Audience is ${named}.`,
+        `Audience is ${named2}.`,
         step
       );
     } else {
@@ -2142,7 +2556,7 @@ ${pad}</${element.name}>`;
         "problem",
         "saml-audience",
         "The assertion is for a different app",
-        `Audience is ${named}, but the app calls itself ${url(entityId)}. Set the audience (SP entity ID) in the identity provider to exactly that value, including case and trailing slash.`,
+        `Audience is ${named2}, but the app calls itself ${url(entityId)}. Set the audience (SP entity ID) in the identity provider to exactly that value, including case and trailing slash.`,
         ...request ? [request, step] : [step]
       );
     }
@@ -2244,14 +2658,15 @@ ${pad}</${element.name}>`;
       );
     }
   }
-  function checkSignatures(step, report, expected2, masker) {
+  async function checkSignatures(step, report, expected2, masker) {
     const message3 = step.saml;
     if (!message3) return;
     const signatures = [
       message3.signature,
       ...message3.assertions.map((a) => a.signature)
     ].filter((s) => s !== void 0);
-    if (signatures.length === 0) {
+    const { checks, uncovered } = await verifySignatures(message3.root, expected2);
+    if (checks.length === 0) {
       if (message3.encryptedAssertions === 0) {
         report.add(
           "problem",
@@ -2263,13 +2678,38 @@ ${pad}</${element.name}>`;
       }
       return;
     }
-    report.add(
-      "ok",
-      "saml-signature",
-      "The response carries a signature",
-      `Signed: ${[message3.signature && "response", message3.assertions.some((a) => a.signature) && "assertion"].filter(Boolean).join(" and ")}. ssotrail does not verify the signature itself.`,
-      step
-    );
+    if (uncovered.length > 0 || checks.some((c) => c.target && !c.enveloped)) {
+      const [first] = uncovered;
+      report.add(
+        "warning",
+        "saml-signature-coverage",
+        "A signature does not cover what the app may read",
+        `${first ? `${uncovered.length === 1 ? "An assertion is" : `${uncovered.length} assertions are`} in the message without a signature that covers ${uncovered.length === 1 ? "it" : "them"}, next to something that is signed.` : "A signature sits outside the element it refers to."} This is the shape of a signature wrapping attack. An app must take the user only from the element that the signature refers to, and refuse the rest.`,
+        step
+      );
+    }
+    if (signatures.length > 0) {
+      report.add(
+        "ok",
+        "saml-signature",
+        "The response carries a signature",
+        `Signed: ${[message3.signature && "response", message3.assertions.some((a) => a.signature) && "assertion"].filter(Boolean).join(" and ")}.`,
+        step
+      );
+    }
+    const inexact = inexactReason(step);
+    if (inexact !== void 0) {
+      report.add(
+        "info",
+        "saml-signature-check",
+        "The signature was not checked",
+        inexact,
+        step
+      );
+    } else {
+      for (const check of checks)
+        reportSignature(check, step, report, expected2, masker);
+    }
     if (signatures.some(
       (s) => /sha1$/i.test(s.algorithm) || /sha1$/i.test(s.digest)
     )) {
@@ -2281,9 +2721,77 @@ ${pad}</${element.name}>`;
         step
       );
     }
-    checkCertificates(step, signatures, report, expected2, masker);
+    checkCertificates(
+      step,
+      signatures,
+      inexact === void 0 ? checks : [],
+      report,
+      expected2,
+      masker
+    );
   }
-  function checkCertificates(step, signatures, report, expected2, masker) {
+  function inexactReason(step) {
+    if (step.copied)
+      return "This file holds only a decoded copy of the message. A copy can differ from what was sent in ways that break the signature.";
+    const declaration = /^\s*<\?xml\s[^>]*?\?>/.exec(step.xml ?? "")?.[0] ?? "";
+    if (/version\s*=\s*["']1\.1/.test(declaration))
+      return "The message is XML 1.1, which is not supported.";
+    const encoding = /encoding\s*=\s*["']([^"']*)/.exec(declaration)?.[1];
+    const ascii = /^[\x00-\x7f]*$/.test(step.xml ?? "");
+    if (encoding !== void 0 && !/^(utf-?8|us-ascii)$/i.test(encoding) && !ascii)
+      return "The message declares a character encoding other than UTF-8, which is not supported.";
+    return void 0;
+  }
+  function signedName(element) {
+    if (element?.local === "Response") return "the response";
+    return element?.local === "Assertion" ? "the assertion" : "the message";
+  }
+  function describeCertificate(certificate, masker) {
+    return `${masker.text(certificate.subject) || "no subject"} (SHA-256 ${certificate.fingerprint.slice(0, 16)}...)`;
+  }
+  function reportSignature({ target, digest, value, signer, expected: trusted, reasons }, step, report, expected2, masker) {
+    const id = "saml-signature-check";
+    const what = signedName(target);
+    const by = signer ? describeCertificate(signer, masker) : "";
+    const why = masker.text(reasons.join("; "));
+    if (digest === false) {
+      const signature = value ? `The signature value itself is intact and was made with ${by}, so the content was changed after signing.` : value === false ? "The signature value does not fit the certificate either, so the signature may belong to another message." : `The signature value was not checked: ${why}.`;
+      report.add(
+        "problem",
+        id,
+        `The content of ${what} was changed after signing`,
+        `Its digest differs from the one that was signed. ${signature} Look for a proxy, gateway or plug-in that rewrites or reformats the XML.`,
+        step
+      );
+    } else if (value === false) {
+      report.add(
+        "problem",
+        id,
+        `The signature on ${what} does not match the certificate`,
+        `${digest ? "The content still has the digest that was signed" : `The content was not checked (${why})`}, but the signature value was not made with the key of ${expected2.length > 0 ? "the certificate in the message or the one you expect" : "the certificate in the message"}. The identity provider may be sending an old certificate with a new key, or the signature was damaged or replaced.`,
+        step
+      );
+    } else if (reasons.length > 0) {
+      const partly = digest || value;
+      const passed = digest ? "The content still has the digest that was signed. The signature value was not checked: " : value ? `The signature value was made with ${by}. The content was not compared with it: ` : "It was not checked: ";
+      report.add(
+        "info",
+        id,
+        `The signature on ${what} was ${partly ? "only partly checked" : "not checked"}`,
+        `${passed}${why}.`,
+        step
+      );
+    } else {
+      report.add(
+        "ok",
+        id,
+        `The signature on ${what} is valid`,
+        trusted ? `The content is unchanged since it was signed, and the signature was made with the certificate you expect: ${by}.` : `The content is unchanged since it was signed, and the signature fits the certificate in the message: ${by}. Anyone can put a certificate in a message, so this does not show who signed it.${expected2.length === 0 ? " Paste the certificate your app trusts to check that too." : ""}`,
+        step
+      );
+    }
+  }
+  function checkCertificates(step, signatures, checks, report, expected2, masker) {
     if (signatures.some((s) => s.unreadable > 0)) {
       report.add(
         "warning",
@@ -2293,7 +2801,8 @@ ${pad}</${element.name}>`;
         step
       );
     }
-    const all = signatures.flatMap((s) => s.certificates);
+    const signers = checks.flatMap((c) => c.signer ?? []);
+    const all = [...signatures.flatMap((s) => s.certificates), ...signers];
     const used = all.filter(
       (c, i) => all.findIndex((o) => o.fingerprint === c.fingerprint) === i
     );
@@ -2307,7 +2816,7 @@ ${pad}</${element.name}>`;
       );
       return;
     }
-    const describe = (c) => `${masker.text(c.subject) || "no subject"} (SHA-256 ${c.fingerprint.slice(0, 16)}...)`;
+    const describe = (c) => describeCertificate(c, masker);
     const now = step.event.t;
     let healthy = now !== null;
     for (const certificate of used) {
@@ -2333,7 +2842,10 @@ ${pad}</${element.name}>`;
       }
     }
     if (expected2.length > 0) {
-      const known = used.filter(
+      const strangers = checks.flatMap(
+        (c) => c.signer && !c.expected ? [c.signer] : []
+      );
+      const known = signers.length > 0 ? strangers.length > 0 ? [] : signers : used.filter(
         (c) => expected2.some((e) => e.fingerprint === c.fingerprint)
       );
       if (known.length === 0) {
@@ -2342,7 +2854,7 @@ ${pad}</${element.name}>`;
           "problem",
           "saml-certificate-mismatch",
           "The response was signed with a different certificate",
-          `It names ${used.map(describe).join(", ")}, but you expect ${expected2.map(describe).join(", ")}. The identity provider has probably changed its certificate. Load its current metadata into the app.`,
+          `It ${strangers.length > 0 ? `was made with ${strangers.map(describe).join(", ")}` : `names ${used.map(describe).join(", ")}`}, but you expect ${expected2.map(describe).join(", ")}. The identity provider has probably changed its certificate. Load its current metadata into the app.`,
           step
         );
       } else {
@@ -3065,6 +3577,22 @@ ${pad}</${element.name}>`;
       "aria-label": "Expected certificate as PEM or metadata XML"
     });
     input.value = expectedText;
+    const check = () => run(async () => {
+      expected = input.value.trim() === "" ? [] : await parseCertificates(input.value);
+      expectedText = input.value;
+      await show(session.original, { keep: true });
+    });
+    const file = h("input", {
+      type: "file",
+      id: "certificate-file",
+      hidden: true,
+      onchange: () => run(async () => {
+        const chosen = file.files?.[0];
+        if (!chosen) return;
+        input.value = await chosen.text();
+        check();
+      })
+    });
     return h(
       "details",
       { open: expected.length > 0 },
@@ -3072,7 +3600,7 @@ ${pad}</${element.name}>`;
       h(
         "p",
         { class: "note" },
-        "Paste the certificate as PEM, or the identity provider metadata that is loaded in the app."
+        "Paste or load the certificate as PEM, or the identity provider metadata that is loaded in the app. Signatures are then checked against it, and not only against the certificate in the message."
       ),
       input,
       h(
@@ -3080,15 +3608,17 @@ ${pad}</${element.name}>`;
         {
           type: "button",
           id: "certificate-check",
-          onclick: () => run(async () => {
-            const certificates = input.value.trim() === "" ? [] : await parseCertificates(input.value);
-            expected = certificates;
-            expectedText = input.value;
-            await show(session.original, { keep: true });
-          })
+          onclick: check
         },
         "Check certificate"
-      )
+      ),
+      " ",
+      h(
+        "button",
+        { type: "button", id: "certificate-load", onclick: () => file.click() },
+        "Load a file"
+      ),
+      file
     );
   }
   function protocol(step) {

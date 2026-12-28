@@ -23,7 +23,9 @@ async function mask(t: Trace): Promise<{ masked: Trace; json: string }> {
 
 function assertNoSecrets(json: string): void {
   // The fixtures use these words in every value that must not leave the browser.
-  assert.doesNotMatch(json, /hush|ada\.|lovelace|aHVzaC|dashboard/i);
+  // Certificates stay readable, and their base64 text could contain any word by chance.
+  const text = json.replace(/<ds:X509Certificate>[^<]+/g, "");
+  assert.doesNotMatch(text, /hush|ada\.|lovelace|aHVzaC|dashboard/i);
 }
 
 test("a masked SAML trace has no secrets but can still be read", async () => {

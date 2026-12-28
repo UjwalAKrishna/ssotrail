@@ -274,6 +274,25 @@ function certificateForm(session: Session): HTMLElement | null {
     "aria-label": "Expected certificate as PEM or metadata XML",
   });
   input.value = expectedText;
+  const check = () =>
+    run(async () => {
+      expected =
+        input.value.trim() === "" ? [] : await parseCertificates(input.value);
+      expectedText = input.value;
+      await show(session.original, { keep: true });
+    });
+  const file = h("input", {
+    type: "file",
+    id: "certificate-file",
+    hidden: true,
+    onchange: () =>
+      run(async () => {
+        const chosen = file.files?.[0];
+        if (!chosen) return;
+        input.value = await chosen.text();
+        check();
+      }),
+  });
   return h(
     "details",
     { open: expected.length > 0 },
@@ -281,7 +300,7 @@ function certificateForm(session: Session): HTMLElement | null {
     h(
       "p",
       { class: "note" },
-      "Paste the certificate as PEM, or the identity provider metadata that is loaded in the app.",
+      "Paste or load the certificate as PEM, or the identity provider metadata that is loaded in the app. Signatures are then checked against it, and not only against the certificate in the message.",
     ),
     input,
     h(
@@ -289,19 +308,17 @@ function certificateForm(session: Session): HTMLElement | null {
       {
         type: "button",
         id: "certificate-check",
-        onclick: () =>
-          run(async () => {
-            const certificates =
-              input.value.trim() === ""
-                ? []
-                : await parseCertificates(input.value);
-            expected = certificates;
-            expectedText = input.value;
-            await show(session.original, { keep: true });
-          }),
+        onclick: check,
       },
       "Check certificate",
     ),
+    " ",
+    h(
+      "button",
+      { type: "button", id: "certificate-load", onclick: () => file.click() },
+      "Load a file",
+    ),
+    file,
   );
 }
 

@@ -20,5 +20,6 @@ These count as vulnerabilities:
 - any network request made by the extension pages or the offline viewer
 - traffic recorded while no recording is running, or from a tab that is not part of the recording
 - script or markup from a trace file executing in the viewer
+- a signature reported as valid although the content was changed, or was not made with the certificate that is named
 
-ssotrail does not verify XML or JWT signatures, so a trace that "passes" is not proof that a login is secure. That is documented behaviour.
+ssotrail checks the XML signature of SAML responses as a diagnosis and does not verify JWT signatures, so a trace that "passes" is not proof that a login is secure. That is documented behaviour.

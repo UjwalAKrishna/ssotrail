@@ -2,10 +2,12 @@ import { sha256, toBase64Url } from "./encoding.ts";
 import type { Masker } from "./mask.ts";
 import { splitUrl } from "./params.ts";
 import type { SamlAssertion, SamlSignature } from "./saml.ts";
+import { type SignatureCheck, verifySignatures } from "./signature.ts";
 import { param, type Step } from "./steps.ts";
 import { day, duration, stamp } from "./time.ts";
 import type { Finding, Severity } from "./trace.ts";
 import type { Certificate } from "./x509.ts";
+import type { XmlElement } from "./xml.ts";
 
 export interface CheckOptions {
   /** Findings are stored in shared traces, so every value in them goes through the masker. */
@@ -41,7 +43,7 @@ export async function runChecks(
 ): Promise<Finding[]> {
   const report = new Report();
   checkUnreadable(steps, report);
-  checkSaml(steps, report, options);
+  await checkSaml(steps, report, options);
   await checkOidc(steps, report, options.masker);
   if (!steps.some((s) => s.kind !== "page")) {
     report.add(
@@ -113,7 +115,11 @@ function receiverClock(step: Step): {
     : { now: t + offset, offset };
 }
 
-function checkSaml(steps: Step[], report: Report, options: CheckOptions): void {
+async function checkSaml(
+  steps: Step[],
+  report: Report,
+  options: CheckOptions,
+): Promise<void> {
   const requests = steps.filter(
     (s) => s.kind === "saml-request" && s.saml !== undefined,
   );
@@ -144,15 +150,15 @@ function checkSaml(steps: Step[], report: Report, options: CheckOptions): void {
     );
   }
   for (const response of responses)
-    checkResponse(response, requests, report, options);
+    await checkResponse(response, requests, report, options);
 }
 
-function checkResponse(
+async function checkResponse(
   step: Step,
   requests: Step[],
   report: Report,
   { masker, expectedCertificates = [] }: CheckOptions,
-): void {
+): Promise<void> {
   const message = step.saml;
   if (!message) return;
   const earlier = requests.filter((r) => r.event.seq <= step.event.seq);
@@ -250,7 +256,8 @@ function checkResponse(
     checkTimes(step, assertion, report);
   }
   checkClocks(step, report);
-  if (success) checkSignatures(step, report, expectedCertificates, masker);
+  if (success)
+    await checkSignatures(step, report, expectedCertificates, masker);
 
   const status = step.event.status;
   if (status !== undefined && status >= 400) {
@@ -513,19 +520,20 @@ function checkClocks(step: Step, report: Report): void {
   }
 }
 
-function checkSignatures(
+async function checkSignatures(
   step: Step,
   report: Report,
   expected: Certificate[],
   masker: Masker,
-): void {
+): Promise<void> {
   const message = step.saml;
   if (!message) return;
   const signatures = [
     message.signature,
     ...message.assertions.map((a) => a.signature),
   ].filter((s) => s !== undefined);
-  if (signatures.length === 0) {
+  const { checks, uncovered } = await verifySignatures(message.root, expected);
+  if (checks.length === 0) {
     if (message.encryptedAssertions === 0) {
       report.add(
         "problem",
@@ -537,13 +545,42 @@ function checkSignatures(
     }
     return;
   }
-  report.add(
-    "ok",
-    "saml-signature",
-    "The response carries a signature",
-    `Signed: ${[message.signature && "response", message.assertions.some((a) => a.signature) && "assertion"].filter(Boolean).join(" and ")}. ssotrail does not verify the signature itself.`,
-    step,
-  );
+  if (uncovered.length > 0 || checks.some((c) => c.target && !c.enveloped)) {
+    const [first] = uncovered;
+    report.add(
+      "warning",
+      "saml-signature-coverage",
+      "A signature does not cover what the app may read",
+      `${
+        first
+          ? `${uncovered.length === 1 ? "An assertion is" : `${uncovered.length} assertions are`} in the message without a signature that covers ${uncovered.length === 1 ? "it" : "them"}, next to something that is signed.`
+          : "A signature sits outside the element it refers to."
+      } This is the shape of a signature wrapping attack. An app must take the user only from the element that the signature refers to, and refuse the rest.`,
+      step,
+    );
+  }
+  if (signatures.length > 0) {
+    report.add(
+      "ok",
+      "saml-signature",
+      "The response carries a signature",
+      `Signed: ${[message.signature && "response", message.assertions.some((a) => a.signature) && "assertion"].filter(Boolean).join(" and ")}.`,
+      step,
+    );
+  }
+  const inexact = inexactReason(step);
+  if (inexact !== undefined) {
+    report.add(
+      "info",
+      "saml-signature-check",
+      "The signature was not checked",
+      inexact,
+      step,
+    );
+  } else {
+    for (const check of checks)
+      reportSignature(check, step, report, expected, masker);
+  }
   if (
     signatures.some(
       (s) => /sha1$/i.test(s.algorithm) || /sha1$/i.test(s.digest),
@@ -557,12 +594,107 @@ function checkSignatures(
       step,
     );
   }
-  checkCertificates(step, signatures, report, expected, masker);
+  checkCertificates(
+    step,
+    signatures,
+    inexact === undefined ? checks : [],
+    report,
+    expected,
+    masker,
+  );
+}
+
+/** A signature is over exact bytes, so it can only be checked on the message as it was sent. */
+function inexactReason(step: Step): string | undefined {
+  if (step.copied)
+    return "This file holds only a decoded copy of the message. A copy can differ from what was sent in ways that break the signature.";
+  const declaration = /^\s*<\?xml\s[^>]*?\?>/.exec(step.xml ?? "")?.[0] ?? "";
+  if (/version\s*=\s*["']1\.1/.test(declaration))
+    return "The message is XML 1.1, which is not supported.";
+  const encoding = /encoding\s*=\s*["']([^"']*)/.exec(declaration)?.[1];
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: the range is ASCII
+  const ascii = /^[\x00-\x7f]*$/.test(step.xml ?? "");
+  if (
+    encoding !== undefined &&
+    !/^(utf-?8|us-ascii)$/i.test(encoding) &&
+    !ascii
+  )
+    return "The message declares a character encoding other than UTF-8, which is not supported.";
+  return undefined;
+}
+
+function signedName(element: XmlElement | undefined): string {
+  if (element?.local === "Response") return "the response";
+  return element?.local === "Assertion" ? "the assertion" : "the message";
+}
+
+function describeCertificate(certificate: Certificate, masker: Masker): string {
+  return `${masker.text(certificate.subject) || "no subject"} (SHA-256 ${certificate.fingerprint.slice(0, 16)}...)`;
+}
+
+function reportSignature(
+  { target, digest, value, signer, expected: trusted, reasons }: SignatureCheck,
+  step: Step,
+  report: Report,
+  expected: Certificate[],
+  masker: Masker,
+): void {
+  const id = "saml-signature-check";
+  const what = signedName(target);
+  const by = signer ? describeCertificate(signer, masker) : "";
+  const why = masker.text(reasons.join("; "));
+  if (digest === false) {
+    const signature = value
+      ? `The signature value itself is intact and was made with ${by}, so the content was changed after signing.`
+      : value === false
+        ? "The signature value does not fit the certificate either, so the signature may belong to another message."
+        : `The signature value was not checked: ${why}.`;
+    report.add(
+      "problem",
+      id,
+      `The content of ${what} was changed after signing`,
+      `Its digest differs from the one that was signed. ${signature} Look for a proxy, gateway or plug-in that rewrites or reformats the XML.`,
+      step,
+    );
+  } else if (value === false) {
+    report.add(
+      "problem",
+      id,
+      `The signature on ${what} does not match the certificate`,
+      `${digest ? "The content still has the digest that was signed" : `The content was not checked (${why})`}, but the signature value was not made with the key of ${expected.length > 0 ? "the certificate in the message or the one you expect" : "the certificate in the message"}. The identity provider may be sending an old certificate with a new key, or the signature was damaged or replaced.`,
+      step,
+    );
+  } else if (reasons.length > 0) {
+    const partly = digest || value;
+    const passed = digest
+      ? "The content still has the digest that was signed. The signature value was not checked: "
+      : value
+        ? `The signature value was made with ${by}. The content was not compared with it: `
+        : "It was not checked: ";
+    report.add(
+      "info",
+      id,
+      `The signature on ${what} was ${partly ? "only partly checked" : "not checked"}`,
+      `${passed}${why}.`,
+      step,
+    );
+  } else {
+    report.add(
+      "ok",
+      id,
+      `The signature on ${what} is valid`,
+      trusted
+        ? `The content is unchanged since it was signed, and the signature was made with the certificate you expect: ${by}.`
+        : `The content is unchanged since it was signed, and the signature fits the certificate in the message: ${by}. Anyone can put a certificate in a message, so this does not show who signed it.${expected.length === 0 ? " Paste the certificate your app trusts to check that too." : ""}`,
+      step,
+    );
+  }
 }
 
 function checkCertificates(
   step: Step,
   signatures: SamlSignature[],
+  checks: SignatureCheck[],
   report: Report,
   expected: Certificate[],
   masker: Masker,
@@ -576,7 +708,8 @@ function checkCertificates(
       step,
     );
   }
-  const all = signatures.flatMap((s) => s.certificates);
+  const signers = checks.flatMap((c) => c.signer ?? []);
+  const all = [...signatures.flatMap((s) => s.certificates), ...signers];
   const used = all.filter(
     (c, i) => all.findIndex((o) => o.fingerprint === c.fingerprint) === i,
   );
@@ -590,8 +723,7 @@ function checkCertificates(
     );
     return;
   }
-  const describe = (c: Certificate) =>
-    `${masker.text(c.subject) || "no subject"} (SHA-256 ${c.fingerprint.slice(0, 16)}...)`;
+  const describe = (c: Certificate) => describeCertificate(c, masker);
   const now = step.event.t;
   let healthy = now !== null;
   for (const certificate of used) {
@@ -617,16 +749,25 @@ function checkCertificates(
     }
   }
   if (expected.length > 0) {
-    const known = used.filter((c) =>
-      expected.some((e) => e.fingerprint === c.fingerprint),
+    // Who made the signature decides. The certificates a message names are only the second best.
+    const strangers = checks.flatMap((c) =>
+      c.signer && !c.expected ? [c.signer] : [],
     );
+    const known =
+      signers.length > 0
+        ? strangers.length > 0
+          ? []
+          : signers
+        : used.filter((c) =>
+            expected.some((e) => e.fingerprint === c.fingerprint),
+          );
     if (known.length === 0) {
       healthy = false;
       report.add(
         "problem",
         "saml-certificate-mismatch",
         "The response was signed with a different certificate",
-        `It names ${used.map(describe).join(", ")}, but you expect ${expected.map(describe).join(", ")}. The identity provider has probably changed its certificate. Load its current metadata into the app.`,
+        `It ${strangers.length > 0 ? `was made with ${strangers.map(describe).join(", ")}` : `names ${used.map(describe).join(", ")}`}, but you expect ${expected.map(describe).join(", ")}. The identity provider has probably changed its certificate. Load its current metadata into the app.`,
         step,
       );
     } else {
