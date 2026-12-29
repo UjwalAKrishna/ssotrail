@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ssotrail: see why the SAML or OpenID Connect login failed</title>
+<meta name="description" content="Browser extension that records one SAML or OpenID Connect login, explains what went wrong in plain words and exports a trace with secrets masked.">
+<link rel="canonical" href="https://ssotrail.pages.dev/">
+<meta name="theme-color" content="#0a0c12" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f6f6f9" media="(prefers-color-scheme: light)">
+<meta name="color-scheme" content="dark light">
+<meta property="og:type" content="website">
+<meta property="og:title" content="ssotrail: see why the SSO login failed">
+<meta property="og:description" content="Records one SAML or OpenID Connect login, explains it, and exports a trace with secrets masked.">
+<meta property="og:url" content="https://ssotrail.pages.dev/">
+<meta property="og:image" content="https://ssotrail.pages.dev/og-preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="A login timeline in which the SAML response is marked: the assertion is for a different app">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="ssotrail: see why the SSO login failed">
+<meta name="twitter:description" content="Records one SAML or OpenID Connect login, explains it, and exports a trace with secrets masked.">
+<meta name="twitter:image" content="https://ssotrail.pages.dev/og-preview.png">
+<link rel="icon" href="favicon.svg?v=1" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css?v=1">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "ssotrail",
+  "description": "Browser extension that records one SAML or OpenID Connect login and explains what went wrong.",
+  "url": "https://ssotrail.pages.dev/",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "Chrome 120+, Edge 120+, Firefox 140+",
+  "softwareVersion": "1.0.0",
+  "license": "https://opensource.org/license/mit",
+  "codeRepository": "https://github.com/UjwalAKrishna/ssotrail",
+  "author": { "@type": "Person", "name": "Ujwal A Krishna" },
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+}
+</script>
+<script type="module" src="app.js?v=1"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="progress" aria-hidden="true"></div>
+<div class="backdrop" aria-hidden="true"><i class="glow one"></i><i class="glow two"></i><i class="dots"></i></div>
+
+<header class="site-header">
+  <div class="wrap bar">
+    <a class="brand" href="./"><img src="logo.svg?v=1" alt="ssotrail" width="135" height="36"></a>
+    <nav aria-label="Primary">
+      <a class="wide-only" href="#checks">Checks</a>
+      <a class="wide-only" href="#privacy">Privacy</a>
+      <a href="#install">Install</a>
+      <a class="nav-cta" href="viewer/">Open the viewer</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero wrap" aria-labelledby="hero-title">
+    <div class="intro">
+    <h1 id="hero-title">See why the <span class="grad">SSO login failed</span></h1>
+    <div>
+    <p class="lede">ssotrail records one SAML or OpenID Connect login in your browser, says in plain words what is wrong, and exports a trace with the secrets masked.</p>
+    <p class="actions">
+      <a class="button primary magnetic" href="viewer/">Try it with a sample trace</a>
+      <a class="button magnetic" href="#install">Install the extension</a>
+    </p>
+    </div>
+    </div>
+
+    <figure class="flight" id="flight" aria-label="Animated example of a login and what ssotrail says about it">
+      <div class="cases" id="cases" role="group" aria-label="Example logins" hidden>
+        <button type="button" data-case="audience" aria-pressed="true">Wrong audience</button>
+        <button type="button" data-case="certificate" aria-pressed="false">Expired certificate</button>
+        <button type="button" data-case="pkce" aria-pressed="false">PKCE mix-up</button>
+        <button type="button" data-case="good" aria-pressed="false">Good login</button>
+      </div>
+      <div class="board tilt">
+        <svg viewBox="0 0 960 300" role="img" aria-labelledby="track-title">
+          <title id="track-title">The login travels from the app to the provider and back to the app</title>
+          <defs><mask id="wipe" maskUnits="userSpaceOnUse" x="0" y="0" width="960" height="300"><rect class="wipe" width="960" height="300" fill="#fff"/></mask></defs>
+          <g class="lanes">
+            <text x="24" y="72">App</text><path d="M130 66H936"/>
+            <text x="24" y="236">Provider</text><path d="M130 230H936"/>
+          </g>
+          <path class="track ghost" d="M170 66h50c60 0 60 164 120 164h170c60 0 60-164 120-164h230"/>
+          <g mask="url(#wipe)"><path class="track" id="track" d="M170 66h50c60 0 60 164 120 164h170c60 0 60-164 120-164h230"/></g>
+          <g class="stop s0"><circle cx="170" cy="66" r="9"/><text x="170" y="36">Sign in</text></g>
+          <g class="stop s1"><circle cx="340" cy="230" r="13"/><text x="340" y="272" id="stop-request">SAML request</text></g>
+          <g class="stop s2"><circle cx="510" cy="230" r="9"/><text x="510" y="272">Password page</text></g>
+          <g class="stop s3 mark" id="stop-mark"><circle class="halo" cx="630" cy="66" r="26"/><circle cx="630" cy="66" r="15"/><text x="630" y="24" id="stop-response">SAML response</text></g>
+          <g class="stop s4"><circle cx="860" cy="66" r="9"/><text x="860" y="36" id="stop-end">HTTP 403</text></g>
+        </svg>
+        <figcaption class="verdict" id="verdict" aria-live="polite">
+          <span class="level" id="verdict-level">Problem</span>
+          <strong id="verdict-title">The assertion is for a different app</strong>
+          <span id="verdict-text">Audience is https://app.example/metadata/, but the app calls itself https://app.example/metadata. Set the audience (SP entity ID) in the identity provider to exactly that value, including case and trailing slash.</span>
+        </figcaption>
+      </div>
+    </figure>
+  </section>
+
+  <section class="wrap section problem" aria-labelledby="problem-title">
+    <h2 id="problem-title" data-reveal>The app says &ldquo;Invalid response&rdquo;. The reason is in the redirects.</h2>
+    <div class="columns" data-reveal>
+      <p>A single sign-on login is a chain of redirects and hidden forms. The messages are base64 or deflate encoded, some sit in the address bar for a few milliseconds, and the page that finally fails rarely says why.</p>
+      <p>Many tracers cover only one of the two protocols, and sending a raw capture to a vendor can hand over live tokens. ssotrail puts both on one timeline and masks the secrets before anything is saved to a file.</p>
+    </div>
+  </section>
+
+  <section id="checks" class="wrap section" aria-labelledby="checks-title">
+    <div class="head" data-reveal>
+      <h2 id="checks-title">What it checks</h2>
+      <p>Each result names the requests it came from and says what to change.</p>
+    </div>
+    <div class="bento">
+      <article class="card tall saml" data-reveal>
+        <h3>SAML</h3>
+        <ul>
+          <li><b>Status</b> Why the identity provider refused, in words</li>
+          <li><b>Audience</b> The assertion names your app, exactly</li>
+          <li><b>Validity</b> NotBefore and NotOnOrAfter by the app's clock</li>
+          <li><b>Clock skew</b> The two servers and your computer agree</li>
+          <li><b>Addresses</b> Destination, Recipient and ACS URL match</li>
+          <li><b>Request</b> InResponseTo answers the login you started</li>
+          <li><b>Certificate</b> Expired, not yet valid, or not the one you trust</li>
+          <li><b>Signature</b> Valid, covers the assertion, and not SHA-1</li>
+          <li><b>RelayState</b> Came back unchanged</li>
+        </ul>
+      </article>
+      <article class="card tall oidc" data-reveal>
+        <h3>OpenID Connect and OAuth</h3>
+        <ul>
+          <li><b>redirect_uri</b> Refused, or different from the callback</li>
+          <li><b>state</b> Missing, dropped or mixed up</li>
+          <li><b>nonce</b> Present, and matches the ID token</li>
+          <li><b>PKCE</b> Used, hashed, and the verifier fits the challenge</li>
+          <li><b>ID token</b> Audience, issuer, lifetime, signed at all</li>
+          <li><b>Errors</b> Standard error codes explained</li>
+          <li><b>Token request</b> Failed, or carries a client secret</li>
+        </ul>
+      </article>
+      <article class="card" data-reveal>
+        <svg class="icon" viewBox="0 0 64 40" aria-hidden="true"><path d="M4 12h22M4 28h22M38 12h22"/><path class="hot" d="M38 28h22"/></svg>
+        <h3>Compare with a login that worked</h3>
+        <p>IDs, times and tokens change in every login, so they are left out. What remains is the difference that matters, such as a new certificate or one extra slash.</p>
+      </article>
+      <article class="card" data-reveal>
+        <svg class="icon" viewBox="0 0 64 40" aria-hidden="true"><path d="M8 20h48"/><g class="mask"><circle cx="14" cy="20" r="5"/><circle cx="32" cy="20" r="5"/><circle cx="50" cy="20" r="5"/></g></svg>
+        <h3>Masked by default</h3>
+        <p>Only fields known to be harmless stay readable. The same value gets the same tag within a file, so you can still see that two states match.</p>
+      </article>
+      <article class="card" data-reveal>
+        <svg class="icon" viewBox="0 0 64 40" aria-hidden="true"><path d="M14 6h26l10 10v18H14z"/><path class="hot" d="M24 24h16"/></svg>
+        <h3>A viewer in one file</h3>
+        <p>Colleagues open the trace in a single HTML file that needs no install and cannot reach the network. It reads SAML-tracer exports too.</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="wrap section" aria-labelledby="how-title">
+    <div class="head" data-reveal><h2 id="how-title">Three clicks around your normal login</h2></div>
+    <ol class="steps" data-reveal>
+      <li><span class="num">1</span><h3>Record this tab</h3><p>Open the sign-in page and press the button in the toolbar popup. Windows opened from that tab are included.</p></li>
+      <li><span class="num">2</span><h3>Sign in</h3><p>Use the real login page. Nothing in it is changed.</p></li>
+      <li><span class="num">3</span><h3>Stop and read</h3><p>The trace opens with the findings first and every decoded message below.</p></li>
+    </ol>
+    <div class="video" data-reveal>
+      <video controls muted playsinline preload="none" poster="poster.jpg?v=1" width="1920" height="1080" aria-label="A 42 second recording of ssotrail explaining a failed SAML login">
+        <source src="demo.mp4?v=1" type="video/mp4">
+      </video>
+    </div>
+  </section>
+
+  <section id="privacy" class="wrap section" aria-labelledby="privacy-title">
+    <div class="head" data-reveal>
+      <h2 id="privacy-title">What it sees, and what it leaves alone</h2>
+      <p>The extension needs access to all sites, because a login can cross any host. It uses that access only while you record.</p>
+    </div>
+    <div class="ledger" data-reveal>
+      <div>
+        <h3>Recorded, in memory only</h3>
+        <ul>
+          <li>Page loads of the recorded tab and windows it opens</li>
+          <li>SAML and OpenID Connect parameters</li>
+          <li>Response status, redirect target and server time</li>
+          <li>Token requests that the page makes itself</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Never recorded</h3>
+        <ul>
+          <li>Typed passwords and other form values; only field names are kept</li>
+          <li>Cookies and request headers</li>
+          <li>Response bodies</li>
+          <li>Other tabs, or anything after you press stop</li>
+        </ul>
+      </div>
+    </div>
+    <p class="fine" data-reveal>A masked file still shows host names, paths, entity IDs, client IDs, certificates, attribute names and times. Read it before you share it.</p>
+  </section>
+
+  <section id="install" class="wrap section" aria-labelledby="install-title">
+    <div class="head" data-reveal>
+      <h2 id="install-title">Install</h2>
+      <p>ssotrail is not in the browser stores yet. Download it from <a href="https://github.com/UjwalAKrishna/ssotrail/releases/latest">GitHub Releases</a> and load it by hand.</p>
+    </div>
+    <div class="tabs glass" data-tabs data-reveal>
+      <div class="panel" id="panel-chrome">
+        <h3>Chrome and Edge</h3>
+        <ol>
+          <li>Download <code>ssotrail-chrome-1.0.0.zip</code> and unpack it.</li>
+          <li>Open <code>chrome://extensions</code> or <code>edge://extensions</code> and switch on <b>Developer mode</b>.</li>
+          <li>Press <b>Load unpacked</b> and choose the unpacked folder.</li>
+        </ol>
+        <p>Needs version 120 or later.</p>
+      </div>
+      <div class="panel" id="panel-firefox">
+        <h3>Firefox</h3>
+        <ol>
+          <li>Download <code>ssotrail-firefox-1.0.0.zip</code>.</li>
+          <li>Open <code>about:debugging#/runtime/this-firefox</code>.</li>
+          <li>Press <b>Load Temporary Add-on</b> and choose the zip file.</li>
+        </ol>
+        <p>Needs version 140 or later. Firefox removes temporary add-ons when it closes.</p>
+      </div>
+      <div class="panel" id="panel-viewer">
+        <h3>Viewer only</h3>
+        <ol>
+          <li>Download <code>ssotrail-viewer.html</code>.</li>
+          <li>Open it in any current browser, also without a connection.</li>
+        </ol>
+        <p>Or use <a href="viewer/">the copy on this site</a>.</p>
+      </div>
+      <div class="panel" id="panel-source">
+        <h3>From source</h3>
+        <div class="console">
+          <pre tabindex="0"><code id="snippet-source">git clone https://github.com/UjwalAKrishna/ssotrail
+cd ssotrail
+npm ci
+npm run build</code></pre>
+          <button type="button" class="copy" data-copy="snippet-source" aria-label="Copy the build commands">Copy</button>
+        </div>
+        <p>Then load <code>dist/chrome</code> as an unpacked extension.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="faq" class="wrap section narrow" aria-labelledby="faq-title">
+    <div class="head" data-reveal><h2 id="faq-title">Questions</h2></div>
+    <div data-reveal>
+      <details><summary>Does it verify signatures?</summary><p>For SAML responses, yes: RSA with SHA-256, SHA-384 or SHA-512 and ECDSA with SHA-256. It says whether the content was changed after signing, whether the signature fits the certificate you expect, and names anything it does not support. ID token signatures are not verified. It is a diagnosis: a trace that passes is not proof that a login is secure.</p></details>
+      <details><summary>Can it change or replay a login?</summary><p>No. It only observes. Changing assertions, forging messages and replaying tokens are out of scope.</p></details>
+      <details><summary>Can it read encrypted assertions?</summary><p>No. It tells you that the assertion is encrypted. Audience, validity and attributes can then only be checked by the app.</p></details>
+      <details><summary>What does it miss?</summary><p>Everything that does not pass through the browser: server-side token requests, artifact resolution, and the reason an app writes to its own log. Service workers that make token requests are not recorded either. WS-Federation is not supported.</p></details>
+      <details><summary>Where is a trace stored?</summary><p>In the browser's memory, until you start a new recording or close the browser. A file is written only when you export one.</p></details>
+      <details><summary>Can I open SAML-tracer files?</summary><p>Yes, the JSON files it exports, also those with hashed or overwritten values. The checks run on what is still readable.</p></details>
+    </div>
+  </section>
+
+  <section class="wrap section" aria-labelledby="cta-title">
+    <div class="closing" data-reveal>
+      <h2 id="cta-title">Look at a failed login now</h2>
+      <p>Pick a recorded sample in the viewer, or open a trace of your own. No install, no account.</p>
+      <p class="actions">
+        <a class="button primary magnetic" href="viewer/">Open the viewer</a>
+        <a class="button magnetic" href="https://github.com/UjwalAKrishna/ssotrail">Source on GitHub</a>
+      </p>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p>ssotrail is released under the <a href="https://github.com/UjwalAKrishna/ssotrail/blob/main/LICENSE">MIT licence</a>.</p>
+    <ul>
+      <li><a href="https://github.com/UjwalAKrishna/ssotrail">GitHub</a></li>
+      <li><a href="https://github.com/UjwalAKrishna/ssotrail/releases">Releases</a></li>
+      <li><a href="https://github.com/UjwalAKrishna/ssotrail/issues">Issues</a></li>
+      <li><a href="https://github.com/UjwalAKrishna/ssotrail#readme">Documentation</a></li>
+    </ul>
+  </div>
+</footer>
+<p id="status" class="visually-hidden" role="status"></p>
+</body>
+</html>

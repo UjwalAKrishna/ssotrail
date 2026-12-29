@@ -1,0 +1,186 @@
+[
+  {
+    "name": "nothing to change",
+    "xml": "<a/>",
+    "element": "a",
+    "inclusive": [],
+    "comments": false,
+    "canonical": "<a></a>"
+  },
+  {
+    "name": "quotes, spaces in tags and empty elements",
+    "xml": "<r ><e  a='1'\n b = '&quot;' /></r >",
+    "element": "e",
+    "inclusive": [],
+    "comments": false,
+    "canonical": "<e a=\"1\" b=\"&quot;\"></e>"
+  },
+  {
+    "name": "attribute order by namespace, then name",
+    "xml": "<r xmlns:a=\"http://z\" xmlns:b=\"http://a\"><e b:y=\"1\" a:x=\"2\" z=\"3\" b:B=\"4\" b:a=\"5\" A=\"6\"/></r>",
+    "element": "e",
+    "inclusive": [],
+    "comments": false,
+    "canonical": "<e xmlns:a=\"http://z\" xmlns:b=\"http://a\" A=\"6\" z=\"3\" b:B=\"4\" b:a=\"5\" b:y=\"1\" a:x=\"2\"></e>"
+  },
+  {
+    "name": "declarations that are not used go away",
+    "xml": "<r xmlns=\"urn:d\" xmlns:a=\"urn:a\" xmlns:b=\"urn:b\"><a:e><a:f/></a:e></r>",
+    "element": "e",
+    "inclusive": [],
+    "comments": false,
+    "canonical": "<a:e xmlns:a=\"urn:a\"><a:f></a:f></a:e>"
+  },
+  {
+    "name": "a prefix is declared where it is first used",
+    "xml": "<r xmlns:a=\"urn:a\" xmlns:b=\"urn:b\"><a:e><b:f/><b:g><b:h/></b:g></a:e></r>",
+    "element": "e",
+    "inclusive": [],
+    "comments": false,
+    "canonical": "<a:e xmlns:a=\"urn:a\"><b:f xmlns:b=\"urn:b\"></b:f><b:g xmlns:b=\"urn:b\"><b:h></b:h></b:g></a:e>"
+  },
+  {
+    "name": "a prefix used by an attribute only",
+    "xml": "<r xmlns:a=\"urn:a\"><e a:x=\"1\"><f a:y=\"2\"/></e></r>",
+    "element": "e",
+    "inclusive": [],
+    "comments": false,
+    "canonical": "<e xmlns:a=\"urn:a\" a:x=\"1\"><f a:y=\"2\"></f></e>"
+  },
+  {
+    "name": "a prefix bound again",
+    "xml": "<p:e xmlns:p=\"urn:1\"><p:f xmlns:p=\"urn:2\"><p:g xmlns:p=\"urn:1\"/></p:f><p:h/></p:e>",
+    "element": "e",
+    "inclusive": [],
+    "comments": false,
+    "canonical": "<p:e xmlns:p=\"urn:1\"><p:f xmlns:p=\"urn:2\"><p:g xmlns:p=\"urn:1\"></p:g></p:f><p:h></p:h></p:e>"
+  },
+  {
+    "name": "a prefix declared twice",
+    "xml": "<p:e xmlns:p=\"urn:1\"><p:f xmlns:p=\"urn:1\"/></p:e>",
+    "element": "e",
+    "inclusive": [],
+    "comments": false,
+    "canonical": "<p:e xmlns:p=\"urn:1\"><p:f></p:f></p:e>"
+  },
+  {
+    "name": "the default namespace switched off",
+    "xml": "<e xmlns=\"urn:d\"><f xmlns=\"\"><g xmlns=\"urn:d\"/><h/></f></e>",
+    "element": "e",
+    "inclusive": [],
+    "comments": false,
+    "canonical": "<e xmlns=\"urn:d\"><f xmlns=\"\"><g xmlns=\"urn:d\"></g><h></h></f></e>"
+  },
+  {
+    "name": "no default namespace above an element without one",
+    "xml": "<p:r xmlns:p=\"urn:p\" xmlns=\"urn:d\"><e xmlns=\"\"/></p:r>",
+    "element": "e",
+    "inclusive": [],
+    "comments": false,
+    "canonical": "<e></e>"
+  },
+  {
+    "name": "inclusive prefixes",
+    "xml": "<r xmlns:a=\"urn:a\" xmlns:xs=\"urn:xs\"><e t=\"xs:string\"><a:f/></e></r>",
+    "element": "e",
+    "inclusive": ["xs", "absent"],
+    "comments": false,
+    "canonical": "<e xmlns:xs=\"urn:xs\" t=\"xs:string\"><a:f xmlns:a=\"urn:a\"></a:f></e>"
+  },
+  {
+    "name": "an inclusive prefix bound again below",
+    "xml": "<r xmlns:x=\"urn:1\"><e><f xmlns:x=\"urn:2\"><g xmlns:x=\"urn:1\"/></f></e></r>",
+    "element": "e",
+    "inclusive": ["x"],
+    "comments": false,
+    "canonical": "<e xmlns:x=\"urn:1\"><f xmlns:x=\"urn:2\"><g xmlns:x=\"urn:1\"></g></f></e>"
+  },
+  {
+    "name": "xml attributes of ancestors are left behind",
+    "xml": "<r xml:lang=\"en\" xml:space=\"preserve\"><e><f xml:lang=\"de\"/></e></r>",
+    "element": "e",
+    "inclusive": [],
+    "comments": false,
+    "canonical": "<e><f xml:lang=\"de\"></f></e>"
+  },
+  {
+    "name": "character references in text",
+    "xml": "<e>&#13;&#9;&#10;&lt;&gt;&amp;&quot;&#39;&#xE9;&#x1F600;</e>",
+    "element": "e",
+    "inclusive": [],
+    "comments": false,
+    "canonical": "<e>&#xD;\t\n&lt;&gt;&amp;\"'\u00e9\ud83d\ude00</e>"
+  },
+  {
+    "name": "character references in attributes",
+    "xml": "<e a=\"&#13;&#9;&#10;&lt;>&amp;&quot;&apos;&#xE9;\"/>",
+    "element": "e",
+    "inclusive": [],
+    "comments": false,
+    "canonical": "<e a=\"&#xD;&#x9;&#xA;&lt;>&amp;&quot;'\u00e9\"></e>"
+  },
+  {
+    "name": "white space in attributes",
+    "xml": "<e a=\"1\t2\n3\r\n4 5\"/>",
+    "element": "e",
+    "inclusive": [],
+    "comments": false,
+    "canonical": "<e a=\"1 2 3 4 5\"></e>"
+  },
+  {
+    "name": "line ends",
+    "xml": "<e>\r\n a\r b\n</e>",
+    "element": "e",
+    "inclusive": [],
+    "comments": false,
+    "canonical": "<e>\n a\n b\n</e>"
+  },
+  {
+    "name": "CDATA",
+    "xml": "<e>1<![CDATA[<b>&amp;]]>2</e>",
+    "element": "e",
+    "inclusive": [],
+    "comments": false,
+    "canonical": "<e>1&lt;b&gt;&amp;amp;2</e>"
+  },
+  {
+    "name": "comments removed",
+    "xml": "<e>1<!-- c -->2<f/><!--d--></e>",
+    "element": "e",
+    "inclusive": [],
+    "comments": false,
+    "canonical": "<e>12<f></f></e>"
+  },
+  {
+    "name": "comments kept",
+    "xml": "<e>1<!-- c -->2<f/><!--d--></e>",
+    "element": "e",
+    "inclusive": [],
+    "comments": true,
+    "canonical": "<e>1<!-- c -->2<f></f><!--d--></e>"
+  },
+  {
+    "name": "processing instructions",
+    "xml": "<e>1<?go  there ?>2<?stop?></e>",
+    "element": "e",
+    "inclusive": [],
+    "comments": false,
+    "canonical": "<e>1<?go there ?>2<?stop?></e>"
+  },
+  {
+    "name": "code points above U+FFFF sort last",
+    "xml": "<e \ud800\udc00=\"1\" \ufdf0=\"2\" a=\"3\"/>",
+    "element": "e",
+    "inclusive": [],
+    "comments": false,
+    "canonical": "<e a=\"3\" \ufdf0=\"2\" \ud800\udc00=\"1\"></e>"
+  },
+  {
+    "name": "mixed content",
+    "xml": "<e> a <f> b </f> c <g/> d </e>",
+    "element": "e",
+    "inclusive": [],
+    "comments": false,
+    "canonical": "<e> a <f> b </f> c <g></g> d </e>"
+  }
+]

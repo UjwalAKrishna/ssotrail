@@ -1,0 +1,70 @@
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#ffffff, #14171f);
+  --text: light-dark(#171a23, #eceff6);
+  --muted: light-dark(#565d6e, #a5adbf);
+  --border: light-dark(#cdd2de, #3a4152);
+  --accent: light-dark(#a04a00, #ffb454);
+  --on-accent: light-dark(#ffffff, #1d1200);
+  --stop: light-dark(#b3202f, #ff8a93);
+}
+
+body {
+  width: 17rem;
+  margin: 0;
+  padding: 1rem;
+  background: var(--bg);
+  color: var(--text);
+  font:
+    14px / 1.45 system-ui,
+    sans-serif;
+}
+
+h1 {
+  margin: 0 0 0.25rem;
+  font-size: 1rem;
+}
+
+p {
+  margin: 0 0 0.75rem;
+}
+
+button {
+  display: block;
+  width: 100%;
+  margin-bottom: 0.5rem;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button[hidden] {
+  display: none;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.stop {
+  border-color: var(--stop);
+  background: var(--stop);
+}
+
+.note {
+  margin: 0.75rem 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}

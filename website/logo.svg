@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 80" width="300" height="80" role="img" aria-labelledby="t">
+  <title id="t">ssotrail</title>
+  <path d="M16 56h14c8 0 8-32 16-32h8" fill="none" stroke="#7a8794" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="16" cy="56" r="7" fill="#7a8794"/>
+  <circle cx="38" cy="40" r="7" fill="#7a8794"/>
+  <circle cx="61" cy="24" r="11" fill="#e08a1e"/>
+  <text x="90" y="54" textLength="196" lengthAdjust="spacingAndGlyphs" font-family="ui-monospace,'Cascadia Mono','SF Mono',Menlo,Consolas,'DejaVu Sans Mono',monospace" font-size="42" font-weight="700" fill="#7a8794">sso<tspan fill="#e08a1e">trail</tspan></text>
+</svg>
