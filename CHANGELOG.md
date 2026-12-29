@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented here. The format follows Keep a Changelog and the project uses Semantic Versioning.
 
-## [Unreleased]
+## [1.0.0] - 2026-12-29
 
 First version, to be released as 1.0.0.
 
